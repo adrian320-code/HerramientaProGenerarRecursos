@@ -21,6 +21,7 @@ type PlaygroundTab = "studio" | "camera" | "liquid";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Playground root element was not found.");
+const integratedDemoPath = app.dataset.integratedDemo ?? "/showcase-demo.html";
 
 app.innerHTML = `
   <main class="playground">
@@ -34,6 +35,7 @@ app.innerHTML = `
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="camera">Scroll Camera Rig</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="liquid">Liquid Loaders UI</button>
       </nav>
+      <a class="button button-demo" href="${integratedDemoPath}">Ver Demo Integrada (3 Efectos)</a>
       <span class="online-status"><i></i> LOCAL</span>
     </header>
     <section id="module-panel" class="module-panel" role="tabpanel"></section>
@@ -300,7 +302,7 @@ function mountLiquidLoader(): () => void {
       <aside class="control-panel liquid-controls">
         <p class="panel-label">ANIMACIÓN</p>
         <label class="control-label">Modo<select data-liquid-mode><option value="transition">Transition</option><option value="loop">Loop</option></select></label>
-        <label class="control-label">Origen de onda<select data-liquid-origin><option value="bottom">Desde abajo</option><option value="top">Desde arriba</option><option value="center">Desde el centro</option></select></label>
+        <label class="control-label">Origen de onda<select data-liquid-origin><option value="bottom">Desde abajo</option><option value="top">Desde arriba</option><option value="center">Desde el centro</option><option value="icon-seed">Desde el isotipo</option></select></label>
         <label class="control-label">Color principal<input type="color" value="#27c2c7" data-liquid-color></label>
         <label class="control-label">Segunda capa<input type="color" value="#187eaa" data-liquid-secondary></label>
         <label class="control-label">Logotipo<input type="text" value="Marca" maxlength="64" data-liquid-logo></label>
@@ -335,7 +337,11 @@ function mountLiquidLoader(): () => void {
     frame.srcdoc = generateLiquidLoader({
       target,
       mode: mode.value === "loop" ? "loop" : "transition",
-      origin: origin.value === "top" || origin.value === "center" ? origin.value : "bottom",
+      origin: origin.value === "top"
+        || origin.value === "center"
+        || origin.value === "icon-seed"
+        ? origin.value
+        : "bottom",
       color: color.value,
       secondaryColor: secondary.value,
       logoText: logo.value,

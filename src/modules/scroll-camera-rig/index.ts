@@ -485,7 +485,8 @@ export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): Scr
 
 export function mountGlobePins(
   rig: ScrollCameraRig,
-  container: HTMLElement
+  container: HTMLElement,
+  onPinClick?: (pin: GlobePinConfig) => void
 ): GlobePinOverlay {
   if (!rig.globe && rig.globePins.length > 0) {
     throw new TypeError("This camera rig does not contain a globe.");
@@ -504,9 +505,18 @@ export function mountGlobePins(
   const cards = rig.globePins.map((pin) => {
     const anchor = globe?.getObjectByName(`globePin_${pin.id}`);
     if (!anchor) throw new Error(`Globe pin anchor not found: ${pin.id}`);
-    const card = document.createElement("span");
+    const card = onPinClick
+      ? document.createElement("button")
+      : document.createElement("span");
     card.className = "globe-pin";
     card.textContent = pin.label;
+    let handleClick: (() => void) | null = null;
+    if (card instanceof HTMLButtonElement) {
+      card.type = "button";
+      card.setAttribute("aria-label", `Mostrar ${pin.label}`);
+      handleClick = () => onPinClick?.(pin);
+      card.addEventListener("click", handleClick);
+    }
     Object.assign(card.style, {
       position: "absolute",
       padding: "0.3rem 0.55rem",
@@ -516,15 +526,27 @@ export function mountGlobePins(
       color: "#fff",
       font: "600 12px/1.2 system-ui,sans-serif",
       whiteSpace: "nowrap",
-      pointerEvents: "none",
+      cursor: onPinClick ? "pointer" : "default",
+      pointerEvents: onPinClick ? "auto" : "none",
       transform: "translate(-50%,-50%)"
     });
     container.append(card);
-    return { anchor, card };
+    return { anchor, card, handleClick };
   });
+  const cardWidths = new Float32Array(cards.length);
+  const cardHeights = new Float32Array(cards.length);
+  const placedX = new Float32Array(cards.length);
+  const placedY = new Float32Array(cards.length);
+  const placed = new Uint8Array(cards.length);
+  for (let index = 0; index < cards.length; index += 1) {
+    const bounds = cards[index]!.card.getBoundingClientRect();
+    cardWidths[index] = bounds.width;
+    cardHeights[index] = bounds.height;
+  }
 
   const update = (): void => {
     if (!globe) return;
+    placed.fill(0);
     globe.updateWorldMatrix(true, true);
     rig.camera.updateMatrixWorld();
     rig.camera.getWorldPosition(cameraPosition);
@@ -546,8 +568,39 @@ export function mountGlobePins(
       card.hidden = !visible;
       anchor.visible = onVisibleHemisphere;
       if (visible) {
-        card.style.left = `${(screenPosition.x * 0.5 + 0.5) * containerWidth}px`;
-        card.style.top = `${(-screenPosition.y * 0.5 + 0.5) * containerHeight}px`;
+        const baseX = (screenPosition.x * 0.5 + 0.5) * containerWidth;
+        const baseY = (-screenPosition.y * 0.5 + 0.5) * containerHeight;
+        const width = cardWidths[index]!;
+        const height = cardHeights[index]!;
+        let x = baseX;
+        let y = baseY;
+        let attempt = 0;
+        let overlaps = true;
+        while (overlaps && attempt < cards.length * 2) {
+          overlaps = false;
+          for (let otherIndex = 0; otherIndex < index; otherIndex += 1) {
+            if (!placed[otherIndex]) continue;
+            const horizontalDistance = Math.abs(x - placedX[otherIndex]!);
+            const verticalDistance = Math.abs(y - placedY[otherIndex]!);
+            if (
+              horizontalDistance < (width + cardWidths[otherIndex]!) / 2 + 6
+              && verticalDistance < (height + cardHeights[otherIndex]!) / 2 + 4
+            ) {
+              overlaps = true;
+              attempt += 1;
+              const rows = Math.ceil(attempt / 2);
+              const direction = attempt % 2 === 1 ? -1 : 1;
+              y = baseY + direction * rows * (Math.max(height, cardHeights[otherIndex]!) + 5);
+              y = Math.min(containerHeight - height / 2, Math.max(height / 2, y));
+              break;
+            }
+          }
+        }
+        placedX[index] = x;
+        placedY[index] = y;
+        placed[index] = 1;
+        card.style.left = `${x}px`;
+        card.style.top = `${y}px`;
       }
     }
   };
@@ -560,7 +613,13 @@ export function mountGlobePins(
 
   const dispose = (): void => {
     window.removeEventListener("resize", refreshContainerBounds);
-    for (let index = 0; index < cards.length; index += 1) cards[index]!.card.remove();
+    for (let index = 0; index < cards.length; index += 1) {
+      const { card, handleClick } = cards[index]!;
+      if (handleClick && card instanceof HTMLButtonElement) {
+        card.removeEventListener("click", handleClick);
+      }
+      card.remove();
+    }
   };
 
   window.addEventListener("resize", refreshContainerBounds);

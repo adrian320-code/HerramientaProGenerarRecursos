@@ -1,6 +1,6 @@
 export type RenderTarget = "web" | "mobile";
 export type LiquidLoaderMode = "loop" | "transition";
-export type LiquidOrigin = "bottom" | "top" | "center";
+export type LiquidOrigin = "bottom" | "top" | "center" | "icon-seed";
 
 export interface LiquidLoaderOptions {
   target?: RenderTarget;
@@ -181,7 +181,11 @@ function createControllerScript(
 export function generateLiquidLoader(options: LiquidLoaderOptions = {}): LiquidLoaderResult {
   const target = options.target ?? "web";
   const mode = assertOption(options.mode ?? "transition", ["loop", "transition"], "mode");
-  const origin = assertOption(options.origin ?? "bottom", ["bottom", "top", "center"], "origin");
+  const origin = assertOption(
+    options.origin ?? "bottom",
+    ["bottom", "top", "center", "icon-seed"],
+    "origin"
+  );
   const color = options.color ?? "#27c2c7";
   const secondaryColor = options.secondaryColor ?? color;
   const backgroundColor = options.backgroundColor ?? "#101827";
@@ -244,10 +248,17 @@ export function generateLiquidLoader(options: LiquidLoaderOptions = {}): LiquidL
     [data-origin="center"].is-filled .liquid-layer--primary .liquid-wave{top:calc(-1 * var(--wave-height))}
     [data-origin="center"] .liquid-layer--secondary .liquid-wave{bottom:calc(50% - var(--wave-height))}
     [data-origin="center"].is-filled .liquid-layer--secondary .liquid-wave{bottom:calc(-1 * var(--wave-height))}
+    [data-origin="icon-seed"] .liquid-layer{clip-path:circle(0% at 50% 50%)}
+    [data-origin="icon-seed"].is-filled .liquid-layer{clip-path:circle(150% at 50% 50%)}
+    [data-origin="icon-seed"].is-draining .liquid-layer{clip-path:ellipse(160% 0% at 50% 100%)}
+    [data-origin="icon-seed"] .liquid-wave{top:calc(50% - var(--wave-height));transform:scale(.08);transform-origin:50% 50%;transition:transform var(--duration) cubic-bezier(.2,.8,.2,1)}
+    [data-origin="icon-seed"].is-filled .liquid-wave{transform:scale(1)}
     [data-origin="top"].is-looping .liquid-layer{animation-name:loop-top}
     [data-origin="center"].is-looping .liquid-layer{animation-name:loop-center}
+    [data-origin="icon-seed"].is-looping .liquid-layer{animation-name:loop-icon-seed}
     @keyframes loop-top{from{clip-path:inset(0 0 100%)}to{clip-path:inset(0)}}
     @keyframes loop-center{from{clip-path:inset(50% 0)}to{clip-path:inset(0)}}
+    @keyframes loop-icon-seed{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(150% at 50% 50%)}}
     @media(prefers-reduced-motion:reduce){.liquid-layer,.liquid-wave,.liquid-loader__from,.liquid-loader__to,.liquid-loader__logo{transition-duration:1ms!important}.is-looping .liquid-layer{animation-duration:12s}}
   </style>
 </head>

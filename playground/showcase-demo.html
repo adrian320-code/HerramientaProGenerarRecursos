@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1120" />
+    <title>Demo Integrada · Recursos Visual Lab</title>
+    <style>
+      :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e5eaf2;background:#0b1120;font-synthesis:none;text-rendering:optimizeLegibility}
+      *{box-sizing:border-box}
+      html{scroll-behavior:smooth}
+      body{margin:0;min-width:320px;background:radial-gradient(ellipse at 50% 0,#17273a 0,transparent 42%),#0b1120}
+      button,a{font:inherit}
+      button{color:inherit}
+      .demo-content{width:min(1280px,100%);margin:0 auto;padding:0 32px 80px;opacity:0;transition:opacity .5s ease}
+      body.is-covered .demo-content{opacity:1}
+      .demo-header{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:76px;border-bottom:1px solid #253247}
+      .demo-brand{display:flex;align-items:center;gap:11px;color:#e8f4f4;text-decoration:none;font-weight:800;letter-spacing:.13em}
+      .demo-brand-mark{display:grid;width:36px;height:36px;place-items:center;border:1px solid #4de0d5;border-radius:11px;color:#69eee4}
+      .demo-back{color:#93a6bc;font-size:.8rem;text-decoration:none}
+      .demo-section{padding:70px 0}
+      .demo-eyebrow{margin:0 0 12px;color:#61dad3;font-size:.66rem;font-weight:750;letter-spacing:.2em}
+      h1,h2,p{margin-top:0}
+      h1{max-width:760px;margin-bottom:12px;color:#f5f8fc;font-size:clamp(2.4rem,6vw,5rem);letter-spacing:-.065em;line-height:.98}
+      h2{color:#f2f6fb;font-size:clamp(1.7rem,3vw,2.7rem);letter-spacing:-.045em}
+      .demo-lead{max-width:680px;color:#92a1b5;font-size:1rem;line-height:1.75}
+      .product-picker{display:flex;flex-wrap:wrap;gap:9px;margin:27px 0 17px}
+      .product-button{min-height:39px;padding:0 15px;border:1px solid #34465c;border-radius:999px;background:#111c2c;color:#b8c5d5;cursor:pointer;font-size:.76rem;transition:background .2s,border-color .2s,color .2s}
+      .product-button[aria-pressed=true]{border-color:#59d8d1;background:#173036;color:#d4fffa}
+      .hero-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,.6fr);gap:18px;align-items:stretch}
+      .product-stage,.camera-stage{position:relative;min-width:0;min-height:520px;overflow:hidden;border:1px solid #2c3c51;border-radius:20px;background:radial-gradient(ellipse at 50% 70%,#1c3445 0,#101a2b 53%,#090f19 100%)}
+      .product-stage canvas,.camera-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+      .hotspot-layer,.pin-layer{position:absolute;z-index:2;inset:0;pointer-events:none}
+      .hotspot-layer .product-hotspot{pointer-events:auto!important}
+      .product-stage.is-switching:after{position:absolute;z-index:4;inset:0;border-top:1px solid #b9fff4;background:repeating-linear-gradient(180deg,transparent 0 7px,#7af6e62a 8px 10px,transparent 11px 17px);content:"";pointer-events:none;animation:slice-glitch .44s steps(2,end) both}
+      @keyframes slice-glitch{0%{opacity:0;clip-path:inset(48% 0 48%);transform:translateX(-1.5%)}22%{opacity:.9;clip-path:inset(15% 0 63%);transform:translateX(1.2%)}52%{opacity:.72;clip-path:inset(58% 0 18%);transform:translateX(-.6%)}100%{opacity:0;clip-path:inset(100% 0 0);transform:translateX(0)}}
+      .demo-performance{position:fixed;top:17px;right:20px;z-index:20;display:flex;gap:10px;align-items:center;padding:9px 13px;border:1px solid #3b5064;border-radius:10px;background:#08111de8;color:#a8b7c8;font-size:.68rem;font-variant-numeric:tabular-nums;backdrop-filter:blur(10px)}
+      .demo-performance strong{color:#c7f7e9}
+      .demo-live-dot{width:7px;height:7px;border-radius:50%;background:#50d7aa;box-shadow:0 0 10px #50d7aa88}
+      .stage-caption{position:absolute;bottom:15px;left:17px;z-index:3;color:#8190a4;font-size:.6rem;letter-spacing:.14em;pointer-events:none}
+      .product-info{display:flex;flex-direction:column;justify-content:center;padding:28px;border:1px solid #27374c;border-radius:18px;background:linear-gradient(155deg,#121d2d,#0c1421)}
+      .product-info h2{margin-bottom:10px}
+      .product-info p{color:#93a1b4;font-size:.85rem;line-height:1.7}
+      .product-info .product-spec{margin-top:16px;padding-top:16px;border-top:1px solid #263449;color:#75dcd5;font-size:.68rem;letter-spacing:.13em}
+      .camera-section{padding-top:35px}
+      .camera-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:16px}
+      .camera-stage{min-height:500px}
+      .pin-layer .globe-pin{pointer-events:auto!important}
+      .globe-pin{padding:6px 10px;border:1px solid #75d9e8;border-radius:999px;background:#0b1c2beF;color:#ecfeff;box-shadow:0 3px 18px #42c8e855;cursor:pointer;font-size:.7rem;white-space:nowrap}
+      .globe-pin:focus-visible{outline:2px solid #7df5e8;outline-offset:3px}
+      .camera-story{height:500px;overflow-y:auto;overscroll-behavior:contain;border:1px solid #2c3c51;border-radius:18px;background:linear-gradient(180deg,#121e2c,#0c1522);scrollbar-color:#40536a #111b29;scrollbar-width:thin}
+      .story-card{display:flex;min-height:490px;flex-direction:column;justify-content:center;padding:34px}
+      .story-card+.story-card{border-top:1px solid #25344a}
+      .story-card span{color:#52d9d0;font-size:.62rem;letter-spacing:.18em}
+      .story-card h3{margin:16px 0 9px;color:#eaf1f7;font-size:1.5rem;letter-spacing:-.035em}
+      .story-card p{max-width:330px;margin:0;color:#8e9db1;font-size:.83rem;line-height:1.7}
+      .camera-progress{position:absolute;right:20px;bottom:50px;left:20px;height:3px;border-radius:4px;background:#ffffff30}
+      .camera-progress span{display:block;width:100%;height:100%;transform:scaleX(0);transform-origin:left;background:#51d9d0;box-shadow:0 0 12px #51d9d088}
+      .camera-label{position:absolute;right:20px;bottom:19px;left:20px;display:flex;justify-content:space-between;color:#9eb0c4;font-size:.6rem;letter-spacing:.14em}
+      .pin-feedback{min-height:22px;margin:12px 2px;color:#74ddd5;font-size:.76rem}
+      .demo-footer{padding:24px 0;border-top:1px solid #253247;color:#728198;font-size:.68rem}
+      .liquid-cover{position:fixed;inset:0;z-index:50;width:100%;height:100%;border:0;opacity:1;transition:opacity .4s ease}
+      .liquid-cover.is-dismissed{opacity:0;pointer-events:none}
+      @media(max-width:850px){.hero-grid,.camera-grid{grid-template-columns:1fr}.product-info{min-height:230px}.camera-stage,.camera-story{min-height:420px;height:420px}.story-card{min-height:410px}}
+      @media(max-width:560px){.demo-content{padding:0 14px 48px}.demo-header{min-height:66px}.demo-section{padding:48px 0}.product-stage{min-height:410px}.camera-stage{min-height:360px}.camera-story{height:360px;min-height:360px}.story-card{min-height:350px;padding:24px}.demo-performance{top:9px;right:9px;padding:7px 9px;font-size:.6rem}.demo-performance .demo-calls-label{display:none}.demo-brand{font-size:.76rem}}
+      @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.demo-content{transition:none}.product-stage.is-switching:after{animation-duration:1ms}}
+    </style>
+  </head>
+  <body>
+    <div class="demo-performance" aria-live="polite">
+      <span class="demo-live-dot"></span>
+      <strong data-demo-fps>-- FPS</strong>
+      <span class="demo-calls-label" data-demo-calls>-- draw calls</span>
+    </div>
+    <main class="demo-content">
+      <header class="demo-header">
+        <a class="demo-brand" href="/" aria-label="Volver al playground">
+          <span class="demo-brand-mark">H</span>
+          <span>VISUAL LAB</span>
+        </a>
+        <a class="demo-back" href="/">Volver al playground ↗</a>
+      </header>
+      <section class="demo-section" aria-labelledby="hero-title">
+        <p class="demo-eyebrow">INTEGRACIÓN EN VIVO · WEBGL + SVG</p>
+        <h1 id="hero-title">Tres efectos.<br />Una experiencia.</h1>
+        <p class="demo-lead">Una entrada líquida revela una galería de productos con iluminación cinematográfica; el scroll lleva después a una escena orbital con pines interactivos.</p>
+        <div class="product-picker" role="group" aria-label="Seleccionar producto">
+          <button class="product-button" type="button" data-product="nova" aria-pressed="true">01 · Nova</button>
+          <button class="product-button" type="button" data-product="cylinder" aria-pressed="false">02 · Cylindro</button>
+          <button class="product-button" type="button" data-product="halo" aria-pressed="false">03 · Halo</button>
+        </div>
+        <div class="hero-grid">
+          <div class="product-stage" data-product-stage>
+            <canvas data-product-canvas aria-label="Modelo 3D del producto seleccionado"></canvas>
+            <div class="hotspot-layer" data-hotspot-layer></div>
+            <span class="stage-caption">SCROLL TO ROTATE · SELECT A DETAIL</span>
+          </div>
+          <aside class="product-info">
+            <p class="demo-eyebrow">PRODUCT SHOWCASE</p>
+            <h2 data-product-name>Nova</h2>
+            <p data-product-description>Carcasa facetada, acabado cerámico y una luz carmesí de estudio que realza sus bordes.</p>
+            <p class="product-spec">TEMA · <span data-product-theme> DARK CRIMSON</span></p>
+          </aside>
+        </div>
+      </section>
+      <section class="demo-section camera-section" aria-labelledby="orbit-title">
+        <p class="demo-eyebrow">SCROLL CAMERA RIG · CLOUDS TO ORBIT</p>
+        <h2 id="orbit-title">Del terreno a la órbita.</h2>
+        <p class="demo-lead">Desplázate dentro del relato para recorrer la trayectoria. Selecciona los pines visibles del globo para explorar sus ubicaciones.</p>
+        <div class="camera-grid">
+          <div class="camera-stage" data-camera-stage>
+            <canvas data-camera-canvas aria-label="Trayectoria 3D desde montaña hasta el globo"></canvas>
+            <div class="pin-layer" data-pin-layer></div>
+            <div class="camera-progress"><span data-camera-progress></span></div>
+            <div class="camera-label"><span data-camera-percent>00%</span><span>SCROLL TO EXPLORE</span></div>
+          </div>
+          <div class="camera-story" data-camera-story>
+            <article class="story-card"><span>01 — TERRAIN</span><h3>Sobre la superficie</h3><p>El viaje empieza entre formaciones montañosas low-poly y una iluminación rasante.</p></article>
+            <article class="story-card"><span>02 — ATMOSPHERE</span><h3>Atravesando nubes</h3><p>Las capas de nubes y la niebla envuelven la cámara antes de abrirse hacia el espacio.</p></article>
+            <article class="story-card"><span>03 — ORBIT</span><h3>Vista orbital</h3><p>El globo revela sus continentes y solo mantiene interactivos los pines de la cara visible.</p></article>
+          </div>
+        </div>
+        <p class="pin-feedback" data-pin-feedback role="status">Prueba un pin cuando aparezca en la cara visible del planeta.</p>
+      </section>
+      <footer class="demo-footer">Herramienta Pro · recursos ligeros para Web y WebView móvil.</footer>
+    </main>
+    <iframe class="liquid-cover" title="Transición líquida de entrada" sandbox="allow-scripts" data-liquid-cover></iframe>
+    <script type="module" src="/showcase-demo.ts"></script>
+  </body>
+</html>

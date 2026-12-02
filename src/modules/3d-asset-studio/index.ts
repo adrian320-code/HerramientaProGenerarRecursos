@@ -1,6 +1,7 @@
 import {
   BoxGeometry,
   Color,
+  CylinderGeometry,
   FogExp2,
   Group,
   Mesh,
@@ -14,6 +15,7 @@ import {
   RingGeometry,
   Scene,
   SphereGeometry,
+  TorusGeometry,
   Vector3
 } from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -21,16 +23,26 @@ import { damp, disposeSceneResources } from "../../core/runtime.js";
 import type { RenderTarget } from "../../core/runtime.js";
 
 export type { RenderTarget } from "../../core/runtime.js";
+export type StudioTheme = "dark-crimson" | "dark-cyan" | "light-studio";
 
 export interface HotspotConfig {
   id: string;
   label: string;
   position: [number, number, number];
+  visibleRange?: [number, number];
 }
 
 export interface ProductShowcaseOptions {
   target?: RenderTarget;
   model?: Group | Object3D;
+  products?: Array<{
+    id: string;
+    name: string;
+    color: string;
+    rimColor: string;
+    theme?: StudioTheme;
+  }>;
+  theme?: StudioTheme;
   productColor?: string;
   rimLightColor?: string;
   lightIntensity?: number;
@@ -47,8 +59,11 @@ export interface ProductShowcase {
   camera: PerspectiveCamera;
   product: Object3D;
   hotspots: HotspotConfig[];
+  setStudioTheme(theme: StudioTheme): void;
   setRimLightColor(color: string, intensity?: number): void;
   setScrollRotation(progress: number): void;
+  getRotationProgress(): number;
+  selectProduct(id: string): void;
   focusHotspot(hotspotId: string | null): void;
   update(dt: number): void;
   dispose(): void;
@@ -68,6 +83,53 @@ const GENERAL_CAMERA_POSITION = new Vector3(3.2, 2.2, 4.5);
 const GENERAL_LOOK_AT = new Vector3(0, 0, 0);
 const CAMERA_DAMPING = 6;
 const ROTATION_DAMPING = 8;
+const THEME_DAMPING = 8;
+
+const STUDIO_THEMES: Record<StudioTheme, {
+  background: string;
+  fog: string;
+  floor: string;
+  rings: string;
+  rim: string;
+  fogDensity: number;
+  floorMetalness: number;
+  floorRoughness: number;
+}> = {
+  "dark-crimson": {
+    background: "#180c16",
+    fog: "#24101e",
+    floor: "#140d18",
+    rings: "#74304b",
+    rim: "#ff456b",
+    fogDensity: 0.036,
+    floorMetalness: 0.32,
+    floorRoughness: 0.38
+  },
+  "dark-cyan": {
+    background: "#111827",
+    fog: "#111827",
+    floor: "#111827",
+    rings: "#2b4667",
+    rim: "#38bdf8",
+    fogDensity: 0.035,
+    floorMetalness: 0.24,
+    floorRoughness: 0.48
+  },
+  "light-studio": {
+    background: "#eef1f5",
+    fog: "#e5e9ef",
+    floor: "#d3d9e2",
+    rings: "#9daec0",
+    rim: "#d97735",
+    fogDensity: 0.018,
+    floorMetalness: 0.12,
+    floorRoughness: 0.62
+  }
+};
+
+function isStudioTheme(value: unknown): value is StudioTheme {
+  return typeof value === "string" && Object.hasOwn(STUDIO_THEMES, value);
+}
 
 function assertHexColor(value: string, name: string): void {
   if (!/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) {
@@ -81,42 +143,157 @@ function assertLightIntensity(intensity: number): void {
   }
 }
 
-function addStudioFloor(scene: Scene): void {
+interface StudioFloorMaterials {
+  floor: MeshStandardMaterial;
+  rings: MeshStandardMaterial[];
+}
+
+function addStudioFloor(scene: Scene, theme: StudioTheme): StudioFloorMaterials {
+  const colors = STUDIO_THEMES[theme];
+  const floorMaterial = new MeshStandardMaterial({
+    color: colors.floor,
+    metalness: colors.floorMetalness,
+    roughness: colors.floorRoughness
+  });
   const floor = new Mesh(
     new PlaneGeometry(30, 30),
-    new MeshStandardMaterial({ color: "#111827", metalness: 0.18, roughness: 0.68 })
+    floorMaterial
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -1.15;
   floor.receiveShadow = true;
   scene.add(floor);
 
+  const ringMaterials: MeshStandardMaterial[] = [];
   for (let index = 0; index < 6; index += 1) {
     const innerRadius = 0.8 + index * 0.65;
+    const material = new MeshStandardMaterial({
+      color: colors.rings,
+      metalness: 0.12,
+      roughness: 0.72,
+      transparent: true,
+      opacity: 0.1 * (1 - index / 7),
+      depthWrite: false
+    });
     const ring = new Mesh(
       new RingGeometry(innerRadius, innerRadius + 0.65, 48, 1),
-      new MeshStandardMaterial({
-        color: "#2b4667",
-        metalness: 0.12,
-        roughness: 0.72,
-        transparent: true,
-        opacity: 0.1 * (1 - index / 7),
-        depthWrite: false
-      })
+      material
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(0, -1.14 + index * 0.0005, 0);
     scene.add(ring);
+    ringMaterials.push(material);
   }
+  return { floor: floorMaterial, rings: ringMaterials };
+}
+
+function createProceduralProduct(
+  target: RenderTarget,
+  color: string,
+  variant: number
+): Group {
+  const mobile = target === "mobile";
+  const bodyMaterial = mobile
+    ? new MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.3 })
+    : new MeshPhysicalMaterial({
+        color,
+        metalness: 0.55,
+        roughness: 0.24,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.2
+      });
+  const detailMaterial = new MeshStandardMaterial({
+    color,
+    metalness: 0.6,
+    roughness: 0.2
+  });
+  const sphereSegments = mobile ? 12 : 32;
+  const sphereRings = mobile ? 8 : 24;
+  const radialSegments = mobile ? 10 : 24;
+  const product = new Group();
+
+  if (variant % 3 === 1) {
+    const body = new Mesh(
+      new CylinderGeometry(0.58, 0.68, 1.7, radialSegments, 1),
+      bodyMaterial
+    );
+    const cap = new Mesh(
+      new SphereGeometry(0.48, sphereSegments, sphereRings),
+      detailMaterial
+    );
+    cap.scale.set(1, 0.42, 1);
+    cap.position.y = 0.99;
+    product.add(body, cap);
+  } else if (variant % 3 === 2) {
+    const body = new Mesh(
+      new SphereGeometry(0.82, sphereSegments, sphereRings),
+      bodyMaterial
+    );
+    body.scale.set(0.82, 1.05, 0.72);
+    const ring = new Mesh(
+      new TorusGeometry(0.52, 0.11, mobile ? 6 : 12, mobile ? 18 : 32),
+      detailMaterial
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.15;
+    product.add(body, ring);
+  } else {
+    const body = new Mesh(new BoxGeometry(1.25, 1.7, 0.72), bodyMaterial);
+    const cap = new Mesh(
+      new SphereGeometry(0.52, sphereSegments, sphereRings),
+      detailMaterial
+    );
+    cap.scale.set(1, 0.35, 0.7);
+    cap.position.y = 1.02;
+    product.add(body, cap);
+  }
+  return product;
 }
 
 export function createProductShowcase(options: ProductShowcaseOptions = {}): ProductShowcase {
   const target = options.target ?? "web";
   const lightIntensity = options.lightIntensity ?? 2;
   const productColor = options.productColor ?? "#d9e2f2";
-  const rimLightColor = options.rimLightColor ?? "#38bdf8";
-  const fogColor = options.fogColor ?? "#111827";
-  const fogDensity = options.fogDensity ?? 0.035;
+  if (options.theme !== undefined && !isStudioTheme(options.theme)) {
+    throw new TypeError(`Unknown studio theme: ${options.theme}`);
+  }
+  const requestedProducts = options.products?.length ? options.products : null;
+  const products = requestedProducts
+    ? requestedProducts.map((item) => {
+        if (!item.id.trim() || !item.name.trim()) {
+          throw new TypeError("Product id and name are required.");
+        }
+        assertHexColor(item.color, `product ${item.id} color`);
+        assertHexColor(item.rimColor, `product ${item.id} rimColor`);
+        if (item.theme !== undefined && !isStudioTheme(item.theme)) {
+          throw new TypeError(`Unknown studio theme: ${item.theme}`);
+        }
+        return {
+          id: item.id,
+          name: item.name,
+          color: item.color,
+          rimColor: item.rimColor,
+          ...(item.theme === undefined ? {} : { theme: item.theme })
+        };
+      })
+    : [{
+        id: "default",
+        name: "Product",
+        color: productColor,
+        rimColor: options.rimLightColor ?? STUDIO_THEMES[options.theme ?? "dark-cyan"].rim,
+        ...(options.theme === undefined ? {} : { theme: options.theme })
+      }];
+  if (new Set(products.map((item) => item.id)).size !== products.length) {
+    throw new TypeError("Product ids must be unique.");
+  }
+  const initialTheme = products[0]!.theme ?? options.theme ?? "dark-cyan";
+  if (!isStudioTheme(initialTheme)) {
+    throw new TypeError(`Unknown studio theme: ${initialTheme}`);
+  }
+  const initialThemeColors = STUDIO_THEMES[initialTheme];
+  const initialRimLightColor = options.rimLightColor ?? products[0]!.rimColor;
+  const initialFogColor = options.fogColor ?? initialThemeColors.fog;
+  const fogDensity = options.fogDensity ?? initialThemeColors.fogDensity;
   if (!Number.isFinite(lightIntensity) || lightIntensity < 0 || lightIntensity > 10) {
     throw new RangeError("lightIntensity must be between 0 and 10.");
   }
@@ -124,12 +301,16 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     throw new RangeError("fogDensity must be between 0 and 0.2.");
   }
   assertHexColor(productColor, "productColor");
-  assertHexColor(rimLightColor, "rimLightColor");
-  assertHexColor(fogColor, "fogColor");
+  assertHexColor(initialRimLightColor, "rimLightColor");
+  assertHexColor(initialFogColor, "fogColor");
 
   const scene = new Scene();
-  scene.background = new Color("#111827");
-  if (options.addAmbientFog ?? true) scene.fog = new FogExp2(fogColor, fogDensity);
+  scene.background = new Color(initialThemeColors.background);
+  let activeFog: FogExp2 | null = null;
+  if (options.addAmbientFog ?? true) {
+    activeFog = new FogExp2(initialFogColor, fogDensity);
+    scene.fog = activeFog;
+  }
 
   const camera = new PerspectiveCamera(35, 1, 0.1, 100);
   camera.position.copy(GENERAL_CAMERA_POSITION);
@@ -143,68 +324,116 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   scene.add(keyLight);
 
   let rimLightIntensity = lightIntensity * 100;
+  const targetRimColor = new Color(initialRimLightColor);
   const rimLights = [
-    new PointLight(rimLightColor, rimLightIntensity, 18),
-    new PointLight(rimLightColor, rimLightIntensity * 0.72, 18)
+    new PointLight(initialRimLightColor, rimLightIntensity, 18),
+    new PointLight(initialRimLightColor, rimLightIntensity * 0.72, 18)
   ];
   rimLights[0]!.position.set(-3, 1.5, -2);
   rimLights[1]!.position.set(3, 0.8, -2.5);
   scene.add(...rimLights);
 
-  const product = options.model ?? new Group();
-  if (!options.model) {
-    const bodyMaterial = target === "mobile"
-      ? new MeshStandardMaterial({ color: productColor, metalness: 0.45, roughness: 0.3 })
-      : new MeshPhysicalMaterial({
-          color: productColor,
-          metalness: 0.55,
-          roughness: 0.24,
-          clearcoat: 0.7,
-          clearcoatRoughness: 0.2
-        });
-    const body = new Mesh(new BoxGeometry(1.25, 1.7, 0.72), bodyMaterial);
-    const sphereSegments = target === "mobile" ? 12 : 32;
-    const sphereRings = target === "mobile" ? 8 : 24;
-    const cap = new Mesh(
-      new SphereGeometry(0.52, sphereSegments, sphereRings),
-      new MeshStandardMaterial({ color: productColor, metalness: 0.6, roughness: 0.2 })
-    );
-    cap.scale.set(1, 0.35, 0.7);
-    cap.position.y = 1.02;
-    product.add(body, cap);
+  const floorMaterials = (options.addReflectiveFloor ?? true)
+    ? addStudioFloor(scene, initialTheme)
+    : null;
+  const targetBackground = new Color(initialThemeColors.background);
+  const targetFogColor = new Color(initialThemeColors.fog);
+  const targetFloorColor = new Color(initialThemeColors.floor);
+  const targetRingColor = new Color(initialThemeColors.rings);
+  let targetFloorMetalness = initialThemeColors.floorMetalness;
+  let targetFloorRoughness = initialThemeColors.floorRoughness;
+  let targetFogDensity = fogDensity;
+
+  const productModels = products.map((item, index) => {
+    const model = index === 0 && options.model
+      ? options.model
+      : createProceduralProduct(target, item.color, index);
+    model.name = `product_${item.id}`;
+    model.userData.productId = item.id;
+    model.userData.productName = item.name;
+    return { config: item, model };
+  });
+  const hotspots = (options.hotspots ?? DEFAULT_HOTSPOTS).map((hotspot) => {
+    if (!hotspot.id.trim() || !hotspot.label.trim()) {
+      throw new TypeError("Hotspot id and label are required.");
+    }
+    if (
+      hotspot.visibleRange
+      && (
+        hotspot.visibleRange.length !== 2
+        || hotspot.visibleRange.some((value) => !Number.isFinite(value) || value < 0 || value > 1)
+      )
+    ) {
+      throw new RangeError(`Hotspot visibleRange must contain two values between 0 and 1: ${hotspot.id}`);
+    }
+    if (
+      hotspot.position.length !== 3
+      || hotspot.position.some((value) => !Number.isFinite(value))
+    ) {
+      throw new TypeError(`Hotspot position must contain three finite coordinates: ${hotspot.id}`);
+    }
+    const copied = {
+      ...hotspot,
+      position: [...hotspot.position] as [number, number, number],
+      ...(hotspot.visibleRange
+        ? { visibleRange: [...hotspot.visibleRange] as [number, number] }
+        : {})
+    };
+    return copied;
+  });
+  if (new Set(hotspots.map((hotspot) => hotspot.id)).size !== hotspots.length) {
+    throw new TypeError("Hotspot ids must be unique.");
   }
-  scene.add(product);
 
-  if (options.addReflectiveFloor ?? true) addStudioFloor(scene);
-
-  const hotspots = (options.hotspots ?? DEFAULT_HOTSPOTS).map((hotspot) => ({
-    ...hotspot,
-    position: [...hotspot.position] as [number, number, number]
-  }));
-  const hotspotAnchors = new Map<string, Object3D>();
-  for (const hotspot of hotspots) {
-    const anchor = new Object3D();
-    anchor.name = `hotspot_${hotspot.id}`;
-    anchor.position.fromArray(hotspot.position);
-    anchor.userData.hotspot = hotspot;
-    product.add(anchor);
-    hotspotAnchors.set(hotspot.id, anchor);
+  const hotspotAnchorsByProduct = new Map<Object3D, Map<string, Object3D>>();
+  for (const { model } of productModels) {
+    const anchors = new Map<string, Object3D>();
+    for (const hotspot of hotspots) {
+      const anchor = new Object3D();
+      anchor.name = `hotspot_${hotspot.id}`;
+      anchor.position.fromArray(hotspot.position);
+      anchor.userData.hotspot = hotspot;
+      model.add(anchor);
+      anchors.set(hotspot.id, anchor);
+    }
+    hotspotAnchorsByProduct.set(model, anchors);
   }
 
+  let activeProduct = productModels[0]!.model;
+  let activeHotspotAnchors = hotspotAnchorsByProduct.get(activeProduct)!;
+  scene.add(activeProduct);
   const targetCameraPosition = GENERAL_CAMERA_POSITION.clone();
   const targetLookAt = GENERAL_LOOK_AT.clone();
   const currentLookAt = GENERAL_LOOK_AT.clone();
   const focusOffset = new Vector3(0, 0, 2.2);
   const focusQuaternion = new Quaternion();
   let targetRotation = 0;
+  let currentRotation = 0;
   let focusedAnchor: Object3D | null = null;
+
+  const setStudioTheme = (theme: StudioTheme): void => {
+    const colors = STUDIO_THEMES[theme];
+    if (!colors) throw new TypeError(`Unknown studio theme: ${theme}`);
+    targetBackground.set(colors.background);
+    targetFogColor.set(colors.fog);
+    targetFloorColor.set(colors.floor);
+    targetRingColor.set(colors.rings);
+    targetRimColor.set(colors.rim);
+    targetFogDensity = colors.fogDensity;
+    targetFloorMetalness = colors.floorMetalness;
+    targetFloorRoughness = colors.floorRoughness;
+    if (!activeFog) {
+      activeFog = new FogExp2(targetFogColor, targetFogDensity);
+      scene.fog = activeFog;
+    }
+  };
 
   const setRimLightColor = (color: string, intensity = rimLightIntensity): void => {
     assertHexColor(color, "rimLightColor");
     assertLightIntensity(intensity);
     rimLightIntensity = intensity;
+    targetRimColor.set(color);
     for (const light of rimLights) {
-      light.color.set(color);
       light.intensity = intensity * (light === rimLights[0] ? 1 : 0.72);
     }
   };
@@ -212,6 +441,28 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   const setScrollRotation = (progress: number): void => {
     if (!Number.isFinite(progress)) throw new TypeError("progress must be a finite number.");
     targetRotation = Math.min(1, Math.max(0, progress)) * Math.PI * 2;
+  };
+
+  const getRotationProgress = (): number => Math.min(
+    1,
+    Math.max(0, currentRotation / (Math.PI * 2))
+  );
+
+  const selectProduct = (id: string): void => {
+    const selected = productModels.find((item) => item.config.id === id);
+    if (!selected) throw new RangeError(`Unknown product: ${id}`);
+    if (selected.model === activeProduct) return;
+
+    scene.remove(activeProduct);
+    activeProduct = selected.model;
+    activeProduct.rotation.y = currentRotation;
+    activeHotspotAnchors = hotspotAnchorsByProduct.get(activeProduct)!;
+    scene.add(activeProduct);
+    focusedAnchor = null;
+    targetCameraPosition.copy(GENERAL_CAMERA_POSITION);
+    targetLookAt.copy(GENERAL_LOOK_AT);
+    if (selected.config.theme) setStudioTheme(selected.config.theme);
+    setRimLightColor(selected.config.rimColor);
   };
 
   const focusHotspot = (hotspotId: string | null): void => {
@@ -222,12 +473,12 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
       return;
     }
 
-    const anchor = hotspotAnchors.get(hotspotId);
+    const anchor = activeHotspotAnchors.get(hotspotId);
     if (!anchor) throw new RangeError(`Unknown hotspot: ${hotspotId}`);
     focusedAnchor = anchor;
-    product.updateWorldMatrix(true, true);
+    activeProduct.updateWorldMatrix(true, true);
     anchor.getWorldPosition(targetLookAt);
-    product.getWorldQuaternion(focusQuaternion);
+    activeProduct.getWorldQuaternion(focusQuaternion);
     focusOffset.set(0, 0, 2.2).applyQuaternion(focusQuaternion);
     targetCameraPosition.copy(targetLookAt).add(focusOffset);
   };
@@ -236,12 +487,39 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     if (!Number.isFinite(dt) || dt < 0) {
       throw new RangeError("dt must be a finite, non-negative number.");
     }
-    product.rotation.y = damp(product.rotation.y, targetRotation, ROTATION_DAMPING, dt);
+    currentRotation = damp(currentRotation, targetRotation, ROTATION_DAMPING, dt);
+    activeProduct.rotation.y = currentRotation;
+
+    const themeBlend = 1 - Math.exp(-THEME_DAMPING * dt);
+    (scene.background as Color).lerp(targetBackground, themeBlend);
+    if (activeFog) {
+      activeFog.color.lerp(targetFogColor, themeBlend);
+      activeFog.density = damp(activeFog.density, targetFogDensity, THEME_DAMPING, dt);
+    }
+    if (floorMaterials) {
+      floorMaterials.floor.color.lerp(targetFloorColor, themeBlend);
+      floorMaterials.floor.metalness = damp(
+        floorMaterials.floor.metalness,
+        targetFloorMetalness,
+        THEME_DAMPING,
+        dt
+      );
+      floorMaterials.floor.roughness = damp(
+        floorMaterials.floor.roughness,
+        targetFloorRoughness,
+        THEME_DAMPING,
+        dt
+      );
+      for (const material of floorMaterials.rings) {
+        material.color.lerp(targetRingColor, themeBlend);
+      }
+    }
+    for (const light of rimLights) light.color.lerp(targetRimColor, themeBlend);
 
     if (focusedAnchor) {
-      product.updateWorldMatrix(true, true);
+      activeProduct.updateWorldMatrix(true, true);
       focusedAnchor.getWorldPosition(targetLookAt);
-      product.getWorldQuaternion(focusQuaternion);
+      activeProduct.getWorldQuaternion(focusQuaternion);
       focusOffset.set(0, 0, 2.2).applyQuaternion(focusQuaternion);
       targetCameraPosition.copy(targetLookAt).add(focusOffset);
     }
@@ -260,6 +538,9 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   };
 
   const dispose = (): void => {
+    for (const { model } of productModels) {
+      if (model !== activeProduct) disposeSceneResources(model);
+    }
     disposeSceneResources(scene);
   };
 
@@ -267,10 +548,15 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     target,
     scene,
     camera,
-    product,
+    get product() {
+      return activeProduct;
+    },
     hotspots,
+    setStudioTheme,
     setRimLightColor,
     setScrollRotation,
+    getRotationProgress,
+    selectProduct,
     focusHotspot,
     update,
     dispose
@@ -285,8 +571,9 @@ export function mountHotspotCards(
   const initialBounds = container.getBoundingClientRect();
   let containerWidth = initialBounds.width;
   let containerHeight = initialBounds.height;
+  let activeProduct = showcase.product;
   const cards = showcase.hotspots.map((hotspot) => {
-    const anchor = showcase.product.getObjectByName(`hotspot_${hotspot.id}`);
+    const anchor = activeProduct.getObjectByName(`hotspot_${hotspot.id}`);
     if (!anchor) throw new Error(`Hotspot anchor not found: ${hotspot.id}`);
 
     const card = document.createElement("button");
@@ -318,17 +605,38 @@ export function mountHotspotCards(
     label.textContent = hotspot.label;
     card.append(arrow, label);
     container.append(card);
-    return { card, anchor };
+    return { card, anchor, hotspot };
   });
 
   const update = (): void => {
+    if (activeProduct !== showcase.product) {
+      activeProduct = showcase.product;
+      for (const entry of cards) {
+        const anchor = activeProduct.getObjectByName(`hotspot_${entry.hotspot.id}`);
+        if (!anchor) throw new Error(`Hotspot anchor not found: ${entry.hotspot.id}`);
+        entry.anchor = anchor;
+      }
+    }
     showcase.product.updateWorldMatrix(true, true);
     showcase.camera.updateMatrixWorld();
+    const rotationProgress = showcase.getRotationProgress();
     for (let index = 0; index < cards.length; index += 1) {
-      const { card, anchor } = cards[index]!;
+      const { card, anchor, hotspot } = cards[index]!;
+      const range = hotspot.visibleRange;
+      const inRotationRange = !range || (
+        range[0] <= range[1]
+          ? rotationProgress >= range[0] && rotationProgress <= range[1]
+          : rotationProgress >= range[0] || rotationProgress <= range[1]
+      );
+      if (!inRotationRange) {
+        card.hidden = true;
+        card.style.display = "none";
+        continue;
+      }
       anchor.getWorldPosition(screenPosition).project(showcase.camera);
       const visible = screenPosition.z >= -1 && screenPosition.z <= 1;
       card.hidden = !visible;
+      card.style.display = visible ? "flex" : "none";
       if (visible) {
         card.style.left = `${(screenPosition.x * 0.5 + 0.5) * containerWidth}px`;
         card.style.top = `${(-screenPosition.y * 0.5 + 0.5) * containerHeight}px`;

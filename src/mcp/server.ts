@@ -14,6 +14,7 @@ const hexColorSchema = z.string().regex(
   "Expected a hexadecimal color."
 );
 const targetSchema = z.enum(["web", "mobile"]).default("web");
+const studioThemeSchema = z.enum(["dark-crimson", "dark-cyan", "light-studio"]);
 
 const liquidLoaderSchema = z.object({
   target: targetSchema,
@@ -26,7 +27,7 @@ const liquidLoaderSchema = z.object({
   targetLogoText: z.string().max(120).optional(),
   logoSvg: z.string().max(100_000).optional(),
   mode: z.enum(["loop", "transition"]).default("transition"),
-  origin: z.enum(["bottom", "top", "center"]).default("bottom"),
+  origin: z.enum(["bottom", "top", "center", "icon-seed"]).default("bottom"),
   autoStart: z.boolean().default(true),
   durationSeconds: z.number().min(0.4).max(10).default(1.8)
 }).strict();
@@ -34,11 +35,25 @@ const liquidLoaderSchema = z.object({
 const hotspotSchema = z.object({
   id: z.string().min(1).max(80),
   label: z.string().min(1).max(120),
-  position: z.tuple([z.number(), z.number(), z.number()])
+  position: z.tuple([z.number(), z.number(), z.number()]),
+  visibleRange: z.tuple([
+    z.number().min(0).max(1),
+    z.number().min(0).max(1)
+  ]).optional()
+}).strict();
+
+const showcaseProductSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(120),
+  color: hexColorSchema,
+  rimColor: hexColorSchema,
+  theme: studioThemeSchema.optional()
 }).strict();
 
 const productShowcaseSchema = z.object({
   target: targetSchema,
+  theme: studioThemeSchema.optional(),
+  products: z.array(showcaseProductSchema).min(1).max(12).optional(),
   productColor: hexColorSchema.default("#d9e2f2"),
   rimLightColor: hexColorSchema.default("#38bdf8"),
   lightIntensity: z.number().min(0).max(10).default(2),
@@ -127,8 +142,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
       case "generate_3d_product_showcase": {
         const configuration = productShowcaseSchema.parse(request.params.arguments ?? {});
+        const products = configuration.products?.map((item) => ({
+          id: item.id,
+          name: item.name,
+          color: item.color,
+          rimColor: item.rimColor,
+          ...(item.theme === undefined ? {} : { theme: item.theme })
+        }));
+        const hotspots = configuration.hotspots?.map((item) => ({
+          id: item.id,
+          label: item.label,
+          position: item.position,
+          ...(item.visibleRange === undefined ? {} : { visibleRange: item.visibleRange })
+        }));
         const showcase = createProductShowcase({
           target: configuration.target,
+          ...(configuration.theme === undefined ? {} : { theme: configuration.theme }),
+          ...(products === undefined ? {} : { products }),
           productColor: configuration.productColor,
           rimLightColor: configuration.rimLightColor,
           lightIntensity: configuration.lightIntensity,
@@ -136,7 +166,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           addAmbientFog: configuration.addAmbientFog,
           fogColor: configuration.fogColor,
           fogDensity: configuration.fogDensity,
-          ...(configuration.hotspots === undefined ? {} : { hotspots: configuration.hotspots })
+          ...(hotspots === undefined ? {} : { hotspots })
         });
         try {
           return structuredToolResult({

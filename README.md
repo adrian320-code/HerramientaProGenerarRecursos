@@ -26,11 +26,11 @@ El servidor usa transporte stdio; no imprime logs informativos en stdout para no
 
 ## Módulos
 
-- `src/modules/3d-asset-studio`: crea una escena de producto Three.js con iluminación de estudio, suelo, niebla, pines y tarjetas HTML hotspot que se actualizan con la rotación del producto. `exportShowcaseGlb()` exporta la escena a GLB desde un entorno con las APIs de navegador disponibles.
+- `src/modules/3d-asset-studio`: crea escenas Three.js con temas de estudio animados, productos intercambiables y tarjetas hotspot opcionalmente limitadas a rangos de rotación. `exportShowcaseGlb()` exporta el producto activo como GLB desde un entorno con APIs de navegador.
 - `src/modules/scroll-camera-rig`: interpola posición y orientación de cámara según progreso normalizado, incluye presets con producto o globo/capas de nubes, y ofrece enlace a scroll DOM.
-- `src/modules/liquid-loaders-ui`: genera una plantilla HTML autocontenida con ondas SVG que cubren la pantalla y drenan para navegador o WebView móvil.
+- `src/modules/liquid-loaders-ui`: genera una plantilla HTML autocontenida con ondas SVG que cubren la pantalla y drenan para navegador o WebView móvil; `origin: "icon-seed"` inicia la transición desde el isotipo central.
 - `src/mcp/server.ts`: expone las tres operaciones como herramientas MCP.
-- `playground/`: previsualización Vite del generador líquido.
+- `playground/`: previsualización Vite de los tres módulos; la página `/showcase-demo.html` enlaza la entrada líquida, el estudio multiproducto y la escena de cámara orbital.
 
 Los generadores aceptan `target: "web" | "mobile"` y ofrecen opciones tipadas para colores, iluminación, velocidad y presets. Para un entorno móvil se recomienda servir la salida del loader dentro de WebView; la exportación Lottie queda fuera de esta primera implementación.
 

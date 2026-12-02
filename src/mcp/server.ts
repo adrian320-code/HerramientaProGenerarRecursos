@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -8,6 +9,71 @@ import { createProductShowcase } from "../modules/3d-asset-studio/index.js";
 import { generateLiquidLoader } from "../modules/liquid-loaders-ui/index.js";
 import { createScrollCameraRig } from "../modules/scroll-camera-rig/index.js";
 
+const hexColorSchema = z.string().regex(
+  /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i,
+  "Expected a hexadecimal color."
+);
+const targetSchema = z.enum(["web", "mobile"]).default("web");
+
+const liquidLoaderSchema = z.object({
+  target: targetSchema,
+  color: hexColorSchema.default("#27c2c7"),
+  backgroundColor: hexColorSchema.default("#101827"),
+  secondaryColor: hexColorSchema.optional(),
+  waveSpeed: z.number().min(0.1).max(5).default(1),
+  waveHeight: z.number().min(4).max(45).default(18),
+  logoText: z.string().max(120).default("Marca"),
+  targetLogoText: z.string().max(120).optional(),
+  logoSvg: z.string().max(100_000).optional(),
+  mode: z.enum(["loop", "transition"]).default("transition"),
+  origin: z.enum(["bottom", "top", "center"]).default("bottom"),
+  autoStart: z.boolean().default(true),
+  durationSeconds: z.number().min(0.4).max(10).default(1.8)
+}).strict();
+
+const hotspotSchema = z.object({
+  id: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  position: z.tuple([z.number(), z.number(), z.number()])
+}).strict();
+
+const productShowcaseSchema = z.object({
+  target: targetSchema,
+  productColor: hexColorSchema.default("#d9e2f2"),
+  rimLightColor: hexColorSchema.default("#38bdf8"),
+  lightIntensity: z.number().min(0).max(10).default(2),
+  addReflectiveFloor: z.boolean().default(true),
+  addAmbientFog: z.boolean().default(true),
+  fogColor: hexColorSchema.default("#111827"),
+  fogDensity: z.number().min(0).max(0.2).default(0.035),
+  hotspots: z.array(hotspotSchema).max(30).optional()
+}).strict();
+
+const vectorSchema = z.tuple([z.number(), z.number(), z.number()]);
+const globePinSchema = z.object({
+  id: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180)
+}).strict();
+
+const scrollCameraSchema = z.object({
+  target: targetSchema,
+  preset: z.enum(["product-detail", "clouds-to-orbit"]).default("product-detail"),
+  startPosition: vectorSchema.optional(),
+  endPosition: vectorSchema.optional(),
+  startLookAt: vectorSchema.optional(),
+  endLookAt: vectorSchema.optional(),
+  fov: z.number().gt(0).lt(180).default(38),
+  damping: z.number().min(0).max(100).default(8),
+  fogDensity: z.number().min(0).max(0.2).default(0.008),
+  globePins: z.array(globePinSchema).max(100).optional()
+}).strict();
+
+type LiquidLoaderInput = z.infer<typeof liquidLoaderSchema>;
+type ProductShowcaseInput = z.infer<typeof productShowcaseSchema>;
+type ScrollCameraInput = z.infer<typeof scrollCameraSchema>;
+
 const server = new Server(
   { name: "herramienta-pro-generar-recursos", version: "0.1.0" },
   { capabilities: { tools: {} } }
@@ -17,106 +83,103 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
       name: "generate_liquid_loader",
-      description: "Genera una plantilla HTML autocontenida de loader líquido para web o WebView móvil.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          target: { type: "string", enum: ["web", "mobile"], description: "Destino de renderizado." },
-          color: { type: "string", pattern: "^#(?:[\\da-fA-F]{3}|[\\da-fA-F]{4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})$", description: "Color hexadecimal del líquido." },
-          backgroundColor: { type: "string", pattern: "^#(?:[\\da-fA-F]{3}|[\\da-fA-F]{4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})$", description: "Color hexadecimal del fondo." },
-          waveSpeed: { type: "number", minimum: 0.1, maximum: 5, description: "Velocidad de onda entre 0.1 y 5." },
-          waveHeight: { type: "number", minimum: 4, maximum: 45, description: "Altura visual de onda en píxeles." },
-          logoText: { type: "string", description: "Texto central del logotipo." },
-          durationSeconds: { type: "number", minimum: 0.4, maximum: 10, description: "Duración base de animación en segundos." }
-        }
-      }
+      description: "Genera una transición líquida autocontenida para navegador o WebView móvil.",
+      inputSchema: z.toJSONSchema(liquidLoaderSchema, { io: "input" })
     },
     {
       name: "generate_3d_product_showcase",
-      description: "Valida y describe una escena de producto 3D con luces de contorno y hotspots.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          target: { type: "string", enum: ["web", "mobile"] },
-          productColor: { type: "string", pattern: "^#(?:[\\da-fA-F]{3}|[\\da-fA-F]{4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})$", description: "Color hexadecimal del producto." },
-          rimLightColor: { type: "string", pattern: "^#(?:[\\da-fA-F]{3}|[\\da-fA-F]{4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})$", description: "Color hexadecimal de la luz lateral." },
-          lightIntensity: { type: "number", minimum: 0, maximum: 10, description: "Intensidad entre 0 y 10." },
-          addReflectiveFloor: { type: "boolean" },
-          addAmbientFog: { type: "boolean" }
-        }
-      }
+      description: "Genera una configuración de estudio 3D con hotspots y snippets listos para Web/WebView.",
+      inputSchema: z.toJSONSchema(productShowcaseSchema, { io: "input" })
     },
     {
       name: "generate_scroll_camera_scene",
-      description: "Crea la configuración de una cámara 3D controlable mediante progreso de scroll.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          target: { type: "string", enum: ["web", "mobile"] },
-          preset: { type: "string", enum: ["product-detail", "clouds-to-orbit"] },
-          fov: { type: "number", exclusiveMinimum: 0, exclusiveMaximum: 180, description: "Campo de visión de la cámara en grados." }
-        }
-      }
+      description: "Genera una escena de cámara con presets, pines de globo y ciclo de render listo para integrar.",
+      inputSchema: z.toJSONSchema(scrollCameraSchema, { io: "input" })
     }
   ]
 }));
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const args = request.params.arguments ?? {};
   try {
     switch (request.params.name) {
       case "generate_liquid_loader": {
+        const configuration = liquidLoaderSchema.parse(request.params.arguments ?? {});
         const result = generateLiquidLoader({
-          target: readEnum(args.target, ["web", "mobile"], "web"),
-          color: readString(args.color, "#27c2c7"),
-          backgroundColor: readString(args.backgroundColor, "#101827"),
-          waveSpeed: readNumber(args.waveSpeed, 1),
-          waveHeight: readNumber(args.waveHeight, 18),
-          logoText: readString(args.logoText, "Marca"),
-          durationSeconds: readNumber(args.durationSeconds, 1.8)
+          target: configuration.target,
+          color: configuration.color,
+          backgroundColor: configuration.backgroundColor,
+          waveSpeed: configuration.waveSpeed,
+          waveHeight: configuration.waveHeight,
+          logoText: configuration.logoText,
+          mode: configuration.mode,
+          origin: configuration.origin,
+          autoStart: configuration.autoStart,
+          durationSeconds: configuration.durationSeconds,
+          ...(configuration.secondaryColor === undefined ? {} : { secondaryColor: configuration.secondaryColor }),
+          ...(configuration.targetLogoText === undefined ? {} : { targetLogoText: configuration.targetLogoText }),
+          ...(configuration.logoSvg === undefined ? {} : { logoSvg: configuration.logoSvg })
         });
-        return { content: [{ type: "text", text: result.markup }] };
+        return structuredToolResult({
+          configuration,
+          contentType: result.contentType,
+          markup: result.markup
+        });
       }
       case "generate_3d_product_showcase": {
+        const configuration = productShowcaseSchema.parse(request.params.arguments ?? {});
         const showcase = createProductShowcase({
-          target: readEnum(args.target, ["web", "mobile"], "web"),
-          productColor: readString(args.productColor, "#d9e2f2"),
-          rimLightColor: readString(args.rimLightColor, "#38bdf8"),
-          lightIntensity: readNumber(args.lightIntensity, 2),
-          addReflectiveFloor: readBoolean(args.addReflectiveFloor, true),
-          addAmbientFog: readBoolean(args.addAmbientFog, true)
+          target: configuration.target,
+          productColor: configuration.productColor,
+          rimLightColor: configuration.rimLightColor,
+          lightIntensity: configuration.lightIntensity,
+          addReflectiveFloor: configuration.addReflectiveFloor,
+          addAmbientFog: configuration.addAmbientFog,
+          fogColor: configuration.fogColor,
+          fogDensity: configuration.fogDensity,
+          ...(configuration.hotspots === undefined ? {} : { hotspots: configuration.hotspots })
         });
-        return {
-          content: [{
-            type: "text",
-            text: JSON.stringify({
-              target: showcase.target,
+        try {
+          return structuredToolResult({
+            configuration,
+            scene: {
               camera: { fov: showcase.camera.fov, position: showcase.camera.position.toArray() },
-              product: "physical-material product mockup",
-              hotspots: showcase.hotspots,
-              glbExport: "Use exportShowcaseGlb(showcase) in a browser runtime."
-            }, null, 2)
-          }]
-        };
+              productRoot: showcase.product.type,
+              hotspots: showcase.hotspots
+            },
+            integrationSnippet: createShowcaseSnippet(configuration)
+          });
+        } finally {
+          showcase.dispose();
+        }
       }
       case "generate_scroll_camera_scene": {
+        const configuration = scrollCameraSchema.parse(request.params.arguments ?? {});
         const rig = createScrollCameraRig({
-          target: readEnum(args.target, ["web", "mobile"], "web"),
-          preset: readEnum(args.preset, ["product-detail", "clouds-to-orbit"], "product-detail"),
-          fov: readNumber(args.fov, 38)
+          target: configuration.target,
+          preset: configuration.preset,
+          fov: configuration.fov,
+          damping: configuration.damping,
+          fogDensity: configuration.fogDensity,
+          ...(configuration.startPosition === undefined ? {} : { startPosition: configuration.startPosition }),
+          ...(configuration.endPosition === undefined ? {} : { endPosition: configuration.endPosition }),
+          ...(configuration.startLookAt === undefined ? {} : { startLookAt: configuration.startLookAt }),
+          ...(configuration.endLookAt === undefined ? {} : { endLookAt: configuration.endLookAt }),
+          ...(configuration.globePins === undefined ? {} : { globePins: configuration.globePins })
         });
-        return {
-          content: [{
-            type: "text",
-            text: JSON.stringify({
-              target: rig.target,
+        try {
+          return structuredToolResult({
+            configuration,
+            scene: {
               preset: rig.preset,
-              fov: rig.camera.fov,
+              cameraFov: rig.camera.fov,
               startPosition: rig.camera.position.toArray(),
-              supportedProgressRange: [0, 1]
-            }, null, 2)
-          }]
-        };
+              globePins: rig.globePins
+            },
+            integrationSnippet: createScrollSnippet(configuration)
+          });
+        } finally {
+          rig.dispose();
+        }
       }
       default:
         return {
@@ -130,34 +193,114 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 });
 
-function readString(value: unknown, fallback: string): string {
-  if (value === undefined) return fallback;
-  if (typeof value !== "string") throw new TypeError("Expected a string argument.");
-  return value;
+function structuredToolResult(value: Record<string, unknown>) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
+    structuredContent: value
+  };
 }
 
-function readNumber(value: unknown, fallback: number): number {
-  if (value === undefined) return fallback;
-  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError("Expected a finite number argument.");
-  return value;
+function createShowcaseSnippet(configuration: ProductShowcaseInput): { html: string; typescript: string } {
+  const options = JSON.stringify(configuration, null, 2);
+  return {
+    html: `<main id="showcase-viewport" style="position:relative;width:100%;height:100vh;overflow:hidden"><canvas id="showcase-canvas" style="position:absolute;inset:0;width:100%;height:100%"></canvas><div id="showcase-hotspots" style="position:absolute;inset:0;pointer-events:none"></div></main>`,
+    typescript: `import { WebGLRenderer, Mesh, MeshStandardMaterial } from "three";
+import { getRecommendedPixelRatio } from "herramienta-pro-generar-recursos/core";
+import { createProductShowcase, mountHotspotCards } from "herramienta-pro-generar-recursos/3d-asset-studio";
+
+const configuration = ${options} as const;
+const viewport = document.querySelector<HTMLElement>("#showcase-viewport")!;
+const canvas = document.querySelector<HTMLCanvasElement>("#showcase-canvas")!;
+const hotspotContainer = document.querySelector<HTMLElement>("#showcase-hotspots")!;
+const showcase = createProductShowcase(configuration);
+const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(getRecommendedPixelRatio(configuration.target));
+const hotspots = mountHotspotCards(showcase, hotspotContainer);
+let previousTime = 0;
+let frame = 0;
+
+function resize(): void {
+  const bounds = viewport.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  renderer.setSize(bounds.width, bounds.height, false);
+  showcase.camera.aspect = bounds.width / bounds.height;
+  showcase.camera.updateProjectionMatrix();
 }
 
-function readBoolean(value: unknown, fallback: boolean): boolean {
-  if (value === undefined) return fallback;
-  if (typeof value !== "boolean") throw new TypeError("Expected a boolean argument.");
-  return value;
+function render(time: number): void {
+  const dt = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, 0.1);
+  previousTime = time;
+  showcase.update(dt);
+  hotspots.update();
+  renderer.render(showcase.scene, showcase.camera);
+  frame = requestAnimationFrame(render);
 }
 
-function readEnum<const Values extends readonly string[]>(
-  value: unknown,
-  values: Values,
-  fallback: Values[number]
-): Values[number] {
-  if (value === undefined) return fallback;
-  if (typeof value !== "string" || !values.includes(value)) {
-    throw new TypeError(`Expected one of: ${values.join(", ")}.`);
-  }
-  return value;
+resize();
+window.addEventListener("resize", resize);
+frame = requestAnimationFrame(render);
+
+export function dispose(): void {
+  cancelAnimationFrame(frame);
+  window.removeEventListener("resize", resize);
+  hotspots.dispose();
+  showcase.dispose();
+  renderer.dispose();
+}`
+  };
+}
+
+function createScrollSnippet(configuration: ScrollCameraInput): { html: string; typescript: string } {
+  const options = JSON.stringify(configuration, null, 2);
+  return {
+    html: `<main id="scroll-scene" style="position:relative;height:100vh;overflow-y:auto"><canvas id="scroll-canvas" style="position:fixed;inset:0;width:100%;height:100vh;pointer-events:none"></canvas><div id="globe-pins" style="position:fixed;inset:0;pointer-events:none"></div><div id="scroll-content" style="position:relative;z-index:1;min-height:220vh;display:grid;align-content:space-around;padding:8vh 8vw"><h1>Terrain to orbit</h1><p>Scroll to travel through the atmosphere.</p><h2>Orbital view</h2></div></main>`,
+    typescript: `import { WebGLRenderer } from "three";
+import { getRecommendedPixelRatio } from "herramienta-pro-generar-recursos/core";
+import { createScrollCameraRig, mountGlobePins } from "herramienta-pro-generar-recursos/scroll-camera-rig";
+
+const configuration = ${options} as const;
+const viewport = document.querySelector<HTMLElement>("#scroll-scene")!;
+const canvas = document.querySelector<HTMLCanvasElement>("#scroll-canvas")!;
+const scrollContent = document.querySelector<HTMLElement>("#scroll-content")!;
+const pinContainer = document.querySelector<HTMLElement>("#globe-pins")!;
+const rig = createScrollCameraRig(configuration);
+const pinOverlay = rig.globe ? mountGlobePins(rig, pinContainer) : null;
+const renderer = new WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(getRecommendedPixelRatio(configuration.target));
+let previousTime = 0;
+let frame = 0;
+
+function render(time: number): void {
+  const dt = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, 0.1);
+  previousTime = time;
+  const travel = scrollContent.scrollHeight - viewport.clientHeight;
+  const progress = travel > 0 ? viewport.scrollTop / travel : 0;
+  rig.update(progress, dt);
+  pinOverlay?.update();
+  renderer.render(rig.scene, rig.camera);
+  frame = requestAnimationFrame(render);
+}
+
+function resize(): void {
+  const bounds = viewport.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  renderer.setSize(bounds.width, bounds.height, false);
+  rig.camera.aspect = bounds.width / bounds.height;
+  rig.camera.updateProjectionMatrix();
+}
+
+resize();
+window.addEventListener("resize", resize);
+frame = requestAnimationFrame(render);
+
+export function dispose(): void {
+  cancelAnimationFrame(frame);
+  window.removeEventListener("resize", resize);
+  pinOverlay?.dispose();
+  rig.dispose();
+  renderer.dispose();
+}`
+  };
 }
 
 const transport = new StdioServerTransport();

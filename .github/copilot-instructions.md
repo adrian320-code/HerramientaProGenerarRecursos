@@ -11,6 +11,10 @@
 
 - Usa TypeScript estricto, tipos explícitos en APIs públicas y validación de parámetros en los límites.
 - Mantén compatibilidad con `target: "web" | "mobile"`; documenta limitaciones propias del runtime móvil.
+- Preserva un presupuesto de 60 fps en Web y WebView móvil; limita el `devicePixelRatio` a un máximo de `1.5` en `target: "mobile"` y `2` en `target: "web"`.
+- No instancies `new Vector3()`, `new Matrix4()` ni `new Color()` dentro de bucles `update()` o `requestAnimationFrame`; reutiliza instancias preasignadas.
+- Todo módulo Three.js debe exponer `dispose()` para liberar sus geometrías, materiales y texturas de GPU.
+- En `target: "mobile"` no uses `MeshPhysicalMaterial` ni sombras dinámicas costosas; usa `MeshStandardMaterial` y geometrías de baja subdivisión.
 - No escribas logs ordinarios a stdout desde el servidor MCP stdio.
 - Evita añadir dependencias cuando una API del proyecto existente resuelva el caso.
 

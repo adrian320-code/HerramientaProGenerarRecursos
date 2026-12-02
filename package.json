@@ -4,6 +4,28 @@
   "private": true,
   "type": "module",
   "description": "Fabrica modular de recursos visuales interactivos para web y móvil.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/runtime.d.ts",
+      "default": "./dist/core/runtime.js"
+    },
+    "./3d-asset-studio": {
+      "types": "./dist/modules/3d-asset-studio/index.d.ts",
+      "default": "./dist/modules/3d-asset-studio/index.js"
+    },
+    "./scroll-camera-rig": {
+      "types": "./dist/modules/scroll-camera-rig/index.d.ts",
+      "default": "./dist/modules/scroll-camera-rig/index.js"
+    },
+    "./liquid-loaders-ui": {
+      "types": "./dist/modules/liquid-loaders-ui/index.d.ts",
+      "default": "./dist/modules/liquid-loaders-ui/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev:playground": "vite --config playground/vite.config.ts",

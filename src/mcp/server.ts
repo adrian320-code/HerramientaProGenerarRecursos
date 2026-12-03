@@ -30,6 +30,11 @@ const hexColorSchema = z.string().regex(
 );
 const targetSchema = z.enum(["web", "mobile"]).default("web");
 const studioThemeSchema = z.enum(["dark-crimson", "dark-cyan", "light-studio"]);
+const presentationPresetSchema = z.enum([
+  "three-quarter-hero",
+  "floating-tilt",
+  "pedestal-flat"
+]);
 const atmosphereColorSchema = z.string().regex(
   /^#(?:[\da-f]{3}|[\da-f]{6})$/i,
   "Expected a 3- or 6-digit hexadecimal color."
@@ -67,13 +72,15 @@ const showcaseProductSchema = z.object({
   name: z.string().min(1).max(120),
   color: hexColorSchema,
   rimColor: hexColorSchema,
-  theme: studioThemeSchema.optional()
+  theme: studioThemeSchema.optional(),
+  presentationPreset: presentationPresetSchema.optional()
 }).strict();
 
 const productShowcaseSchema = z.object({
   recipeId: z.string().min(1).max(80).optional(),
   target: targetSchema,
   theme: studioThemeSchema.optional(),
+  presentationPreset: presentationPresetSchema.optional(),
   products: z.array(showcaseProductSchema).min(1).max(12).optional(),
   productColor: hexColorSchema.default("#d9e2f2"),
   rimLightColor: hexColorSchema.default("#38bdf8"),
@@ -124,7 +131,10 @@ const blenderModelSchema = z.object({
   parts: z.array(blenderPartSchema).min(1).max(300)
 }).strict();
 const generateGlbWithBlenderSchema = z.object({
-  model: blenderModelSchema.default(RGB_HEADPHONES_MODEL),
+  model: blenderModelSchema.optional(),
+  sourceImagePath: z.string().min(1).max(4096)
+    .describe("Image path inside the workspace for the locally configured Image-to-3D command.")
+    .optional(),
   outputGlbName: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/)
     .default("headphones-rgb"),
   target: targetSchema,
@@ -189,6 +199,37 @@ type ScrollCameraInput = z.infer<typeof scrollCameraSchema>;
 type ProductShowcaseOptionsInput = Omit<ProductShowcaseInput, "recipeId">;
 type ScrollCameraOptionsInput = Omit<ScrollCameraInput, "recipeId">;
 
+function toBlenderModelSpec(model: z.infer<typeof blenderModelSchema>): BlenderModelSpec {
+  return {
+    name: model.name,
+    materials: model.materials.map((material) => ({
+      id: material.id,
+      baseColor: material.baseColor,
+      roughness: material.roughness,
+      metallic: material.metallic,
+      ...(material.pattern === undefined ? {} : { pattern: material.pattern }),
+      ...(material.emissionColor === undefined ? {} : { emissionColor: material.emissionColor }),
+      ...(material.emissionStrength === undefined
+        ? {}
+        : { emissionStrength: material.emissionStrength })
+    })),
+    parts: model.parts.map((part) => ({
+      id: part.id,
+      name: part.name,
+      shape: part.shape,
+      materialId: part.materialId,
+      position: part.position,
+      ...(part.rotation === undefined ? {} : { rotation: part.rotation }),
+      ...(part.scale === undefined ? {} : { scale: part.scale }),
+      ...(part.points === undefined ? {} : { points: part.points }),
+      ...(part.curveRadius === undefined ? {} : { curveRadius: part.curveRadius }),
+      ...(part.bevelWidth === undefined ? {} : { bevelWidth: part.bevelWidth }),
+      ...(part.bevelSegments === undefined ? {} : { bevelSegments: part.bevelSegments }),
+      ...(part.smooth === undefined ? {} : { smooth: part.smooth })
+    }))
+  };
+}
+
 const server = new Server(
   { name: "herramienta-pro-generar-recursos", version: "0.1.0" },
   { capabilities: { tools: {} } }
@@ -218,7 +259,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "generate_glb_with_blender",
-      description: "Genera un GLB headless desde piezas y materiales PBR declarativos validados; admite patrones de superficie, biseles, emisión y curvas. La herramienta MCP no acepta código Python arbitrario.",
+      description: "Genera un GLB optimizado desde una receta declarativa Blender o desde una imagen usando un motor local configurado con IMAGE_TO_3D_CMD; no acepta código Python arbitrario.",
       inputSchema: z.toJSONSchema(generateGlbWithBlenderSchema, { io: "input" })
     },
     {
@@ -298,7 +339,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           name: item.name,
           color: item.color,
           rimColor: item.rimColor,
-          ...(item.theme === undefined ? {} : { theme: item.theme })
+          ...(item.theme === undefined ? {} : { theme: item.theme }),
+          ...(item.presentationPreset === undefined
+            ? {}
+            : { presentationPreset: item.presentationPreset })
         }));
         const hotspots = configuration.hotspots?.map((item) => ({
           id: item.id,
@@ -309,6 +353,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }));
         const showcase = createProductShowcase({
           target: configuration.target,
+          ...(configuration.presentationPreset === undefined
+            ? {}
+            : { presentationPreset: configuration.presentationPreset }),
           ...(configuration.theme === undefined ? {} : { theme: configuration.theme }),
           ...(products === undefined ? {} : { products }),
           productColor: configuration.productColor,
@@ -387,9 +434,25 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const configuration = generateGlbWithBlenderSchema.parse(
           request.params.arguments ?? {}
         );
-        const model = configuration.model as BlenderModelSpec;
+        if (configuration.model && configuration.sourceImagePath) {
+          throw new TypeError("Provide either model or sourceImagePath, not both.");
+        }
+        const sourceImagePath = configuration.sourceImagePath === undefined
+          ? undefined
+          : await resolveWorkspaceFilePath(configuration.sourceImagePath, "Image");
+        if (
+          sourceImagePath !== undefined &&
+          !/\.(?:png|jpe?g|webp|bmp)$/i.test(sourceImagePath)
+        ) {
+          throw new TypeError("sourceImagePath must point to a PNG, JPEG, WebP, or BMP image.");
+        }
+        const modelInput = sourceImagePath === undefined
+          ? configuration.model ?? RGB_HEADPHONES_MODEL
+          : undefined;
+        const model = modelInput === undefined ? undefined : toBlenderModelSpec(modelInput);
         const result = await runBlenderHeadless({
-          pythonScript: createBlenderModelScript(model),
+          ...(model === undefined ? {} : { pythonScript: createBlenderModelScript(model) }),
+          ...(sourceImagePath === undefined ? {} : { sourceImagePath }),
           outputGlbName: configuration.outputGlbName,
           target: configuration.target,
           ...(configuration.maxTriangles === undefined
@@ -398,7 +461,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         });
         return structuredToolResult({
           ...result,
-          modelName: model.name
+          modelName: model?.name ?? basename(sourceImagePath ?? "image-to-3d")
         });
       }
       case "probe_video": {
@@ -561,8 +624,11 @@ const viewport = document.querySelector<HTMLElement>("#showcase-viewport")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#showcase-canvas")!;
 const hotspotContainer = document.querySelector<HTMLElement>("#showcase-hotspots")!;
 const { enableGodRays, enableVolumetricFog, ...showcaseOptions } = configuration;
+const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(getRecommendedPixelRatio(configuration.target));
 const showcase = createProductShowcase({
   ...showcaseOptions,
+  renderer,
   enableGodRays: false,
   enableVolumetricFog: false
 });
@@ -570,8 +636,6 @@ const godRays = enableGodRays ? createGodRaysRig({ target: configuration.target 
 const fogLayer = enableVolumetricFog ? createVolumetricFogLayer({ target: configuration.target }) : null;
 if (godRays) showcase.scene.add(godRays.group);
 if (fogLayer) showcase.scene.add(fogLayer.group);
-const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(getRecommendedPixelRatio(configuration.target));
 const hotspots = mountHotspotCards(showcase, hotspotContainer);
 let previousTime = 0;
 let elapsedSeconds = 0;

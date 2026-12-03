@@ -3,7 +3,8 @@
     "herramienta-pro-generar-recursos": {
       "type": "stdio",
       "command": "node",
-      "args": ["${workspaceFolder}/dist/mcp/server.js"]
+      "args": ["${workspaceFolder}/dist/mcp/server.js"],
+      "cwd": "${workspaceFolder}"
     }
   }
 }

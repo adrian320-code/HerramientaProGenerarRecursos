@@ -17,10 +17,14 @@ import {
   Scene,
   SphereGeometry,
   TorusGeometry,
-  Vector3
+  Vector3,
+  WebGLRenderer,
+  WebGLRenderTarget,
+  PMREMGenerator
 } from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { damp, disposeSceneResources } from "../../core/runtime.js";
 import type { RenderTarget } from "../../core/runtime.js";
 import { createGodRaysRig, createVolumetricFogLayer } from "../atmosphere-shaders/index.js";
@@ -28,11 +32,13 @@ import { createGodRaysRig, createVolumetricFogLayer } from "../atmosphere-shader
 export type { RenderTarget } from "../../core/runtime.js";
 export type StudioTheme = "dark-crimson" | "dark-cyan" | "light-studio";
 export type ProductDisplayMode = "single" | "lineup";
+export type PresentationPreset = "three-quarter-hero" | "floating-tilt" | "pedestal-flat";
 
 export interface ShowcaseProduct {
   id: string;
   name: string;
   model: Group | Object3D;
+  presentationPreset?: PresentationPreset;
 }
 
 export interface HotspotConfig {
@@ -52,8 +58,11 @@ export interface ProductShowcaseOptions {
     color: string;
     rimColor: string;
     theme?: StudioTheme;
+    presentationPreset?: PresentationPreset;
     model?: Group | Object3D;
   }>;
+  renderer?: WebGLRenderer;
+  presentationPreset?: PresentationPreset;
   theme?: StudioTheme;
   productColor?: string;
   rimLightColor?: string;
@@ -113,6 +122,7 @@ const STUDIO_THEMES: Record<StudioTheme, {
   fogDensity: number;
   floorMetalness: number;
   floorRoughness: number;
+  environmentIntensity: number;
 }> = {
   "dark-crimson": {
     background: "#180c16",
@@ -122,7 +132,8 @@ const STUDIO_THEMES: Record<StudioTheme, {
     rim: "#ff456b",
     fogDensity: 0.036,
     floorMetalness: 0.32,
-    floorRoughness: 0.38
+    floorRoughness: 0.38,
+    environmentIntensity: 0.34
   },
   "dark-cyan": {
     background: "#111827",
@@ -132,7 +143,8 @@ const STUDIO_THEMES: Record<StudioTheme, {
     rim: "#38bdf8",
     fogDensity: 0.035,
     floorMetalness: 0.24,
-    floorRoughness: 0.48
+    floorRoughness: 0.48,
+    environmentIntensity: 0.38
   },
   "light-studio": {
     background: "#eef1f5",
@@ -142,9 +154,44 @@ const STUDIO_THEMES: Record<StudioTheme, {
     rim: "#d97735",
     fogDensity: 0.018,
     floorMetalness: 0.12,
-    floorRoughness: 0.62
+    floorRoughness: 0.62,
+    environmentIntensity: 0.62
   }
 };
+
+const PRESENTATION_PRESETS: Record<PresentationPreset, {
+  rotation: [number, number, number];
+  floatAmplitude: number;
+}> = {
+  "three-quarter-hero": {
+    rotation: [0.16, -0.46, -0.1],
+    floatAmplitude: 0.028
+  },
+  "floating-tilt": {
+    rotation: [0.22, -0.32, 0.12],
+    floatAmplitude: 0.045
+  },
+  "pedestal-flat": {
+    rotation: [0.04, -0.16, 0],
+    floatAmplitude: 0.012
+  }
+};
+
+function isPresentationPreset(value: unknown): value is PresentationPreset {
+  return typeof value === "string" && Object.hasOwn(PRESENTATION_PRESETS, value);
+}
+
+function createRoomEnvironment(renderer?: WebGLRenderer): WebGLRenderTarget | null {
+  if (!renderer) return null;
+  const environment = new RoomEnvironment();
+  const generator = new PMREMGenerator(renderer);
+  try {
+    return generator.fromScene(environment, 0.04);
+  } finally {
+    environment.dispose();
+    generator.dispose();
+  }
+}
 
 function isStudioTheme(value: unknown): value is StudioTheme {
   return typeof value === "string" && Object.hasOwn(STUDIO_THEMES, value);
@@ -290,6 +337,9 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   if (options.theme !== undefined && !isStudioTheme(options.theme)) {
     throw new TypeError(`Unknown studio theme: ${options.theme}`);
   }
+  if (options.presentationPreset !== undefined && !isPresentationPreset(options.presentationPreset)) {
+    throw new TypeError(`Unknown presentation preset: ${options.presentationPreset}`);
+  }
   const requestedProducts = options.products?.length ? options.products : null;
   const products = requestedProducts
     ? requestedProducts.map((item) => {
@@ -301,12 +351,16 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
         if (item.theme !== undefined && !isStudioTheme(item.theme)) {
           throw new TypeError(`Unknown studio theme: ${item.theme}`);
         }
+        if (item.presentationPreset !== undefined && !isPresentationPreset(item.presentationPreset)) {
+          throw new TypeError(`Unknown presentation preset for product ${item.id}: ${item.presentationPreset}`);
+        }
         return {
           id: item.id,
           name: item.name,
           color: item.color,
           rimColor: item.rimColor,
           ...(item.theme === undefined ? {} : { theme: item.theme }),
+          presentationPreset: item.presentationPreset ?? options.presentationPreset ?? "three-quarter-hero",
           ...(item.model === undefined ? {} : { model: item.model })
         };
       })
@@ -315,6 +369,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
         name: "Product",
         color: productColor,
         rimColor: options.rimLightColor ?? STUDIO_THEMES[options.theme ?? "dark-cyan"].rim,
+        presentationPreset: options.presentationPreset ?? "three-quarter-hero",
         ...(options.theme === undefined ? {} : { theme: options.theme })
       }];
   if (new Set(products.map((item) => item.id)).size !== products.length) {
@@ -339,6 +394,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   assertHexColor(initialFogColor, "fogColor");
 
   const scene = new Scene();
+  scene.environmentIntensity = STUDIO_THEMES[initialTheme].environmentIntensity;
   scene.background = options.transparentBackground
     ? null
     : new Color(initialThemeColors.background);
@@ -393,6 +449,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   const targetRingColor = new Color(initialThemeColors.rings);
   let targetFloorMetalness = initialThemeColors.floorMetalness;
   let targetFloorRoughness = initialThemeColors.floorRoughness;
+  let targetEnvironmentIntensity = initialThemeColors.environmentIntensity;
   let targetFogDensity = fogDensity;
 
   const productModels = products.map((item, index) => {
@@ -403,6 +460,9 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     model.name = `product_${item.id}`;
     model.userData.productId = item.id;
     model.userData.productName = item.name;
+    model.rotation.set(...PRESENTATION_PRESETS[
+      item.presentationPreset ?? "three-quarter-hero"
+    ].rotation);
     return { config: item, model };
   });
   const hotspots = (options.hotspots ?? DEFAULT_HOTSPOTS).map((hotspot) => {
@@ -443,6 +503,8 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     throw new TypeError("Hotspot ids must be unique.");
   }
 
+  const roomEnvironmentTarget = createRoomEnvironment(options.renderer);
+  scene.environment = roomEnvironmentTarget?.texture ?? null;
   const hotspotAnchorsByProduct = new Map<Object3D, Map<string, Object3D>>();
   for (const { model } of productModels) {
     const anchors = new Map<string, Object3D>();
@@ -473,15 +535,18 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   const showcaseProducts: ShowcaseProduct[] = productModels.map(({ config, model }) => ({
     id: config.id,
     name: config.name,
-    model
+    model,
+    presentationPreset: config.presentationPreset
   }));
-  const baseTransforms = productModels.map(({ model }) => ({
+  const baseTransforms = productModels.map(({ config, model }, index) => ({
     model,
     position: model.position.clone(),
     scale: model.scale.clone(),
     rotationX: model.rotation.x,
+    rotationY: model.rotation.y,
     rotationZ: model.rotation.z,
-    motionPhase: productModels.findIndex((entry) => entry.model === model) * 0.9
+    floatAmplitude: PRESENTATION_PRESETS[config.presentationPreset ?? "three-quarter-hero"].floatAmplitude,
+    motionPhase: index * 0.9
   }));
   const lineupCameraPosition = new Vector3(0, 1.15, 8.6);
   const lineupLookAt = new Vector3(0, -0.1, 0);
@@ -545,6 +610,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     targetFogDensity = colors.fogDensity;
     targetFloorMetalness = colors.floorMetalness;
     targetFloorRoughness = colors.floorRoughness;
+    targetEnvironmentIntensity = colors.environmentIntensity;
     if (!activeFog && (options.addAmbientFog ?? true)) {
       activeFog = new FogExp2(targetFogColor, targetFogDensity);
       scene.fog = activeFog;
@@ -597,7 +663,10 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
 
     if (displayMode === "single") scene.remove(activeProduct);
     activeProduct = selected.model;
-    if (displayMode === "single") activeProduct.rotation.y = currentRotation;
+    if (displayMode === "single") {
+      const transform = baseTransforms.find((entry) => entry.model === activeProduct);
+      activeProduct.rotation.y = (transform?.rotationY ?? 0) + currentRotation;
+    }
     activeHotspotAnchors = hotspotAnchorsByProduct.get(activeProduct)!;
     if (displayMode === "single") scene.add(activeProduct);
     focusedAnchor = null;
@@ -631,7 +700,6 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     }
     currentRotation = damp(currentRotation, targetRotation, ROTATION_DAMPING, dt);
     elapsedSeconds += dt;
-    activeProduct.rotation.y = currentRotation;
     currentPointerX = damp(currentPointerX, targetPointerX, 5, dt);
     currentPointerY = damp(currentPointerY, targetPointerY, 5, dt);
 
@@ -641,7 +709,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
       }
       if (idleMotionEnabled) {
         const phase = elapsedSeconds * 0.72 + transform.motionPhase;
-        transform.model.position.y = transform.position.y + Math.sin(phase) * 0.028;
+        transform.model.position.y = transform.position.y + Math.sin(phase) * transform.floatAmplitude;
         transform.model.rotation.x = transform.rotationX + Math.sin(phase * 0.61) * 0.012;
         transform.model.rotation.z = transform.rotationZ + Math.sin(phase * 0.47) * 0.009;
       } else {
@@ -649,10 +717,13 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
         transform.model.rotation.x = transform.rotationX;
         transform.model.rotation.z = transform.rotationZ;
       }
+      transform.model.rotation.y = transform.rotationY +
+        (transform.model === activeProduct ? currentRotation : 0);
     }
 
     const themeBlend = 1 - Math.exp(-THEME_DAMPING * dt);
     if (scene.background instanceof Color) scene.background.lerp(targetBackground, themeBlend);
+    scene.environmentIntensity += (targetEnvironmentIntensity - scene.environmentIntensity) * themeBlend;
     if (activeFog) {
       activeFog.color.lerp(targetFogColor, themeBlend);
       activeFog.density = damp(activeFog.density, targetFogDensity, THEME_DAMPING, dt);
@@ -720,7 +791,9 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     for (const { model } of productModels) {
       if (model.parent !== scene) disposeSceneResources(model);
     }
+    scene.environment = null;
     disposeSceneResources(scene);
+    roomEnvironmentTarget?.dispose();
   };
 
   return {

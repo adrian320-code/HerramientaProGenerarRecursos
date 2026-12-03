@@ -99,8 +99,8 @@ function mountStudio(): () => void {
     throw new Error("3D Asset Studio controls were not rendered.");
   }
 
-  const showcase = createProductShowcase({ target: "web" });
   const renderer = makeRenderer(canvas);
+  const showcase = createProductShowcase({ target: "web", renderer });
   const hotspots = mountHotspotCards(showcase, hotspotLayer);
   let animationFrame = 0;
   let previousTime = 0;

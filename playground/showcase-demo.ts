@@ -188,6 +188,7 @@ const products: NonNullable<ProductShowcaseOptions["products"]> = [
     color: "#d4d4d4",
     rimColor: "#111111",
     theme: "light-studio",
+    presentationPreset: "three-quarter-hero",
     model: peripheralModel
   }
 ];
@@ -215,8 +216,20 @@ const hotspotConfigs: HotspotConfig[] = [
   }
 ];
 const target = window.matchMedia("(max-width: 760px)").matches ? "mobile" : "web";
+const renderer = new WebGLRenderer({
+  canvas: productCanvas,
+  antialias: target === "web",
+  alpha: true,
+  powerPreference: "high-performance"
+});
+renderer.setPixelRatio(Math.min(
+  getRecommendedPixelRatio(target),
+  target === "mobile" ? 1.25 : 1.5
+));
+renderer.setClearColor(0x000000, 0);
 const showcase = createProductShowcase({
   target,
+  renderer,
   products,
   hotspots: hotspotConfigs,
   theme: "dark-crimson",
@@ -232,18 +245,6 @@ const showcase = createProductShowcase({
   enableVolumetricFog: false
 });
 showcase.setDisplayMode("lineup");
-
-const renderer = new WebGLRenderer({
-  canvas: productCanvas,
-  antialias: target === "web",
-  alpha: true,
-  powerPreference: "high-performance"
-});
-renderer.setPixelRatio(Math.min(
-  getRecommendedPixelRatio(target),
-  target === "mobile" ? 1.25 : 1.5
-));
-renderer.setClearColor(0x000000, 0);
 const hotspotOverlay = mountHotspotCards(showcase, productStage);
 const raycaster = new Raycaster();
 const pointerNdc = new Vector2();
@@ -257,7 +258,8 @@ let transitionTimers: number[] = [];
 let currentGpuVariant: "full" | "compact" = "full";
 let roomElapsedSeconds = 0;
 let previousTime = 0;
-let lastFrameAt = 0;
+let nextFrameAt = 0;
+const targetFrameInterval = 1000 / 60;
 let sampledFrames = 0;
 let sampleStartedAt = performance.now();
 let animationFrame = 0;
@@ -580,13 +582,17 @@ const handleKeyDown = (event: KeyboardEvent): void => {
 window.addEventListener("keydown", handleKeyDown);
 
 const renderFrame = (time: number): void => {
-  if (lastFrameAt !== 0 && time - lastFrameAt < 1000 / 60) {
+  if (nextFrameAt !== 0 && time < nextFrameAt - 0.1) {
     animationFrame = requestAnimationFrame(renderFrame);
     return;
   }
   const dt = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, 0.05);
   previousTime = time;
-  lastFrameAt = time;
+  if (nextFrameAt === 0 || time - nextFrameAt > targetFrameInterval * 4) {
+    nextFrameAt = time;
+  }
+  nextFrameAt += targetFrameInterval;
+  while (nextFrameAt <= time) nextFrameAt += targetFrameInterval;
   if (!document.hidden) {
     if (motionEnabled && activeRoomIndex >= 0 && !isDragging) {
       const room = rooms[activeRoomIndex]!;
@@ -637,11 +643,11 @@ window.addEventListener("pagehide", cleanup, { once: true });
 const loadAndStart = async (): Promise<void> => {
   try {
     const [fullGpu, compactGpu, headphones] = await Promise.all([
-      loadNormalizedGlb("/gpu.glb", 2.25),
+      loadNormalizedGlb("/rtx4070-real.glb", 2.25),
       loadNormalizedGlb("/gpu_compacta.glb", 1.95),
       loadNormalizedGlb("/headphones-rgb.glb", 2.4)
     ]);
-    fullGpu.name = "gpu_full_size";
+    fullGpu.name = "gpu_rtx4070";
     compactGpu.name = "gpu_compact";
     headphones.name = "headphones_rgb";
     currentGpuVariant = target === "mobile" ? "compact" : "full";
@@ -656,7 +662,7 @@ const loadAndStart = async (): Promise<void> => {
     animationFrame = requestAnimationFrame(renderFrame);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Unknown model loading error.";
-    loadingMessage.textContent = `Could not load the studio models. Check that public/gpu.glb, public/gpu_compacta.glb and public/headphones-rgb.glb are available. ${detail}`;
+    loadingMessage.textContent = `Could not load the studio models. Check that public/rtx4070-real.glb, public/gpu_compacta.glb and public/headphones-rgb.glb are available. ${detail}`;
     loadingMessage.setAttribute("aria-live", "assertive");
   }
 };

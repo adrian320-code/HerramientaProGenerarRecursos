@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { auditGlbBuffer, optimizeGlbBuffer } from "./index.js";
 import type { RenderTarget } from "../../core/runtime.js";
+import { resolveWorkspaceFilePath } from "../../core/workspace-files.js";
 
 export type BlenderSurfacePattern =
   | "plain"
@@ -48,7 +49,8 @@ export interface BlenderModelSpec {
 }
 
 export interface RunBlenderHeadlessOptions {
-  pythonScript: string;
+  pythonScript?: string;
+  sourceImagePath?: string;
   outputGlbName: string;
   target: RenderTarget;
   maxTriangles?: number;
@@ -69,6 +71,8 @@ const DEFAULT_TRIANGLE_BUDGET: Record<RenderTarget, number> = {
   mobile: 14_000
 };
 const MAX_SCRIPT_LENGTH = 1_000_000;
+const MAX_IMAGE_COMMAND_LENGTH = 2_048;
+const IMAGE_TO_3D_TIMEOUT_MS = 15 * 60 * 1_000;
 
 const BLENDER_POSTPROCESSING_SCRIPT = String.raw`
 import bpy
@@ -79,6 +83,8 @@ from mathutils import Matrix, Vector
 
 OUTPUT_PATH = __OUTPUT_PATH__
 MAX_TRIANGLES = __MAX_TRIANGLES__
+IMAGE_TO_3D_GLB_PATH = __IMAGE_TO_3D_GLB_PATH__
+ORIENT_TO_Y_UP = __ORIENT_TO_Y_UP__
 
 def mesh_objects():
     return [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
@@ -129,6 +135,40 @@ def orient_y_up_model_for_blender():
     axis_conversion = Matrix.Rotation(math.radians(90.0), 4, "X")
     for obj in mesh_objects():
         obj.matrix_world = axis_conversion @ obj.matrix_world
+
+def yaw_image_model_for_three_quarter():
+    yaw = Matrix.Rotation(math.radians(35.0), 4, "Z")
+    for obj in mesh_objects():
+        obj.matrix_world = yaw @ obj.matrix_world
+
+def apply_image_model_fallback_material():
+    material = bpy.data.materials.new(name="ImageTo3D_Graphite")
+    material.use_nodes = True
+    shader = next(
+        (node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"),
+        None,
+    )
+    if shader:
+        shader.inputs["Base Color"].default_value = (0.045, 0.055, 0.07, 1.0)
+        shader.inputs["Metallic"].default_value = 0.62
+        shader.inputs["Roughness"].default_value = 0.31
+
+    for obj in mesh_objects():
+        has_texture = any(
+            slot.material
+            and slot.material.use_nodes
+            and any(
+                node.type == "TEX_IMAGE" and node.image
+                for node in slot.material.node_tree.nodes
+            )
+            for slot in obj.material_slots
+        )
+        if has_texture:
+            continue
+        obj.data.materials.clear()
+        obj.data.materials.append(material)
+        for polygon in obj.data.polygons:
+            polygon.material_index = 0
 
 def join_meshes_by_material():
     groups = {}
@@ -189,7 +229,11 @@ for block in bpy.data.meshes:
     if block.users == 0:
         bpy.data.meshes.remove(block)
 
-exec(compile(__USER_SCRIPT__, "<trusted-blender-model-script>", "exec"), globals())
+if IMAGE_TO_3D_GLB_PATH:
+    bpy.ops.import_scene.gltf(filepath=IMAGE_TO_3D_GLB_PATH)
+    apply_image_model_fallback_material()
+else:
+    exec(compile(__USER_SCRIPT__, "<trusted-blender-model-script>", "exec"), globals())
 
 for obj in list(bpy.context.scene.objects):
     if obj.type == "CURVE":
@@ -206,7 +250,10 @@ for obj in mesh_objects():
     for polygon in obj.data.polygons:
         polygon.use_smooth = True
 
-orient_y_up_model_for_blender()
+if ORIENT_TO_Y_UP:
+    orient_y_up_model_for_blender()
+if IMAGE_TO_3D_GLB_PATH:
+    yaw_image_model_for_three_quarter()
 center_model_and_apply_transforms()
 join_meshes_by_material()
 triangle_count = reduce_triangle_count()
@@ -251,6 +298,109 @@ def clamp(value, lower=0.0, upper=1.0):
 def blend(a, b, amount):
     amount = clamp(amount)
     return tuple(a[index] * (1.0 - amount) + b[index] * amount for index in range(3))
+
+def bake_pbr_to_image(obj, material):
+    if not material.use_nodes or not material.node_tree:
+        raise RuntimeError("PBR baking requires a node-based material.")
+    if not obj.data.uv_layers:
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(island_margin=0.015)
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = True
+    scene.render.bake.margin = 4
+    scene.render.bake.use_pass_direct = False
+    scene.render.bake.use_pass_indirect = False
+    scene.render.bake.use_pass_color = True
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    shader = nodes.get("Principled BSDF")
+    output = next(
+        (node for node in nodes if node.type == "OUTPUT_MATERIAL" and node.is_active_output),
+        None,
+    )
+    if not shader or not output:
+        raise RuntimeError("PBR baking requires Principled BSDF and Material Output nodes.")
+
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    previous_active = nodes.active
+
+    def create_bake_target(name, non_color=False):
+        image = bpy.data.images.new(name=name, width=SIZE, height=SIZE, alpha=False)
+        if non_color:
+            image.colorspace_settings.name = "Non-Color"
+        image_node = nodes.new("ShaderNodeTexImage")
+        image_node.image = image
+        nodes.active = image_node
+        for node in nodes:
+            node.select = node == image_node
+        return image, image_node
+
+    base_image, base_node = create_bake_target(material.name + "_baked_basecolor")
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"})
+    base_image.file_format = "PNG"
+    base_image.pack()
+
+    roughness_image, roughness_node = create_bake_target(
+        material.name + "_baked_roughness",
+        True,
+    )
+    surface = output.inputs.get("Surface")
+    if not surface:
+        raise RuntimeError("Material Output has no Surface input.")
+    previous_surface_links = [
+        (link.from_socket, link.to_socket)
+        for link in list(surface.links)
+    ]
+    for link in list(surface.links):
+        links.remove(link)
+    emission = nodes.new("ShaderNodeEmission")
+    roughness_socket = shader.inputs.get("Roughness")
+    if not roughness_socket:
+        raise RuntimeError("Principled BSDF has no Roughness input.")
+    roughness_links = list(roughness_socket.links)
+    if roughness_links:
+        links.new(roughness_links[0].from_socket, emission.inputs["Color"])
+    else:
+        roughness_value = roughness_socket.default_value
+        emission.inputs["Color"].default_value = (
+            roughness_value,
+            roughness_value,
+            roughness_value,
+            1.0,
+        )
+    links.new(emission.outputs["Emission"], surface)
+    try:
+        bpy.ops.object.bake(type="EMIT")
+    finally:
+        for link in list(surface.links):
+            links.remove(link)
+        for from_socket, to_socket in previous_surface_links:
+            links.new(from_socket, to_socket)
+        nodes.remove(emission)
+    roughness_image.file_format = "PNG"
+    roughness_image.pack()
+
+    for socket in (shader.inputs["Base Color"], shader.inputs["Roughness"]):
+        for link in list(socket.links):
+            links.remove(link)
+    links.new(base_node.outputs["Color"], shader.inputs["Base Color"])
+    links.new(roughness_node.outputs["Color"], shader.inputs["Roughness"])
+    nodes.active = base_node
+    if previous_active:
+        previous_active.select = False
 
 def pattern_sample(pattern, x, y, base):
     u = x / SIZE
@@ -457,6 +607,7 @@ for obj in parts:
     except RuntimeError:
         if obj.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
+    bake_pbr_to_image(obj, material)
 
 `;
 
@@ -513,6 +664,25 @@ async function findBlenderExecutable(workspaceRoot: string): Promise<string> {
     "Blender was not found. Set BLENDER_PATH in the environment or project .env, " +
     "install Blender 5.3 at the documented fallback path, or add blender to PATH."
   );
+}
+
+async function readDotEnvValue(workspaceRoot: string, key: string): Promise<string | undefined> {
+  const dotenvPath = join(workspaceRoot, ".env");
+  try {
+    const contents = await readFile(dotenvPath, "utf8");
+    const line = contents
+      .split(/\r?\n/)
+      .find((entry) => new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=`).test(entry));
+    if (!line) return undefined;
+    const value = line.replace(
+      new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*`),
+      ""
+    ).trim();
+    return value.replace(/^(['"])(.*)\1$/, "$2");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
 }
 
 function resolveConfiguredPath(path: string, workspaceRoot: string): string {
@@ -628,13 +798,17 @@ export function createBlenderModelScript(spec: BlenderModelSpec): string {
 function createHeadlessScript(
   pythonScript: string,
   outputPath: string,
-  maxTriangles: number
+  maxTriangles: number,
+  imageTo3dGlbPath: string | null,
+  orientToYUp: boolean
 ): string {
   const outputPathLiteral = JSON.stringify(outputPath);
   const scriptLiteral = JSON.stringify(pythonScript);
   return BLENDER_POSTPROCESSING_SCRIPT
     .replace("__OUTPUT_PATH__", outputPathLiteral)
     .replace("__MAX_TRIANGLES__", String(maxTriangles))
+    .replace("__IMAGE_TO_3D_GLB_PATH__", JSON.stringify(imageTo3dGlbPath ?? ""))
+    .replace("__ORIENT_TO_Y_UP__", orientToYUp ? "True" : "False")
     .replace("__USER_SCRIPT__", scriptLiteral);
 }
 
@@ -669,6 +843,124 @@ function executeBlender(
   });
 }
 
+function tokenizeImageTo3DCommand(command: string): string[] {
+  if (!command.trim() || command.length > MAX_IMAGE_COMMAND_LENGTH || /[\0\r\n]/.test(command)) {
+    throw new TypeError(
+      `IMAGE_TO_3D_CMD must be a command line of 1 to ${MAX_IMAGE_COMMAND_LENGTH} characters.`
+    );
+  }
+
+  const tokens: string[] = [];
+  let token = "";
+  let quote: "'" | '"' | null = null;
+  let tokenStarted = false;
+  for (let index = 0; index < command.length; index += 1) {
+    const character = command[index]!;
+    if (quote) {
+      if (character === quote) {
+        quote = null;
+        tokenStarted = true;
+      } else if (character === "\\" && command[index + 1] === quote) {
+        token += quote;
+        index += 1;
+      } else {
+        token += character;
+      }
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      quote = character;
+      tokenStarted = true;
+    } else if (/\s/.test(character)) {
+      if (tokenStarted) {
+        tokens.push(token);
+        token = "";
+        tokenStarted = false;
+      }
+    } else {
+      token += character;
+      tokenStarted = true;
+    }
+  }
+  if (quote) throw new TypeError("IMAGE_TO_3D_CMD contains an unmatched quote.");
+  if (tokenStarted) tokens.push(token);
+  if (tokens.length === 0) throw new TypeError("IMAGE_TO_3D_CMD did not contain an executable.");
+  return tokens;
+}
+
+function normalizeChildOutput(output: string): string {
+  const sample = output.slice(0, 2_000);
+  const nullBytes = [...sample].reduce(
+    (count, character) => count + (character === "\0" ? 1 : 0),
+    0
+  );
+  if (sample.length === 0 || nullBytes / sample.length < 0.1) return output;
+  const bytes = Buffer.allocUnsafe(output.length);
+  for (let index = 0; index < output.length; index += 1) {
+    bytes[index] = output.charCodeAt(index) & 0xff;
+  }
+  return bytes.toString("utf16le");
+}
+
+function executeImageTo3D(
+  command: string,
+  imagePath: string,
+  outputPath: string
+): Promise<void> {
+  const tokens = tokenizeImageTo3DCommand(command);
+  const commandTemplate = tokens.join("\0");
+  if (
+    commandTemplate.split("{input}").length - 1 !== 1 ||
+    commandTemplate.split("{output}").length - 1 !== 1
+  ) {
+    throw new TypeError(
+      'IMAGE_TO_3D_CMD must include {input} and {output} exactly once, e.g. ' +
+      '"python image_to_3d.py --image {input} --output {output}".'
+    );
+  }
+  const [executable, ...argumentTemplates] = tokens;
+  if (!executable) throw new TypeError("IMAGE_TO_3D_CMD did not contain an executable.");
+  const args = argumentTemplates.map((argument) =>
+    argument.replace("{input}", imagePath).replace("{output}", outputPath)
+  );
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(
+      executable,
+      args,
+      {
+        windowsHide: true,
+        timeout: IMAGE_TO_3D_TIMEOUT_MS,
+        maxBuffer: 8 * 1024 * 1024,
+        encoding: "utf8"
+      },
+      async (error, stdout, stderr) => {
+        if (error) {
+          const output = [normalizeChildOutput(stderr).trim(), normalizeChildOutput(stdout).trim()]
+            .filter(Boolean)
+            .join("\n")
+            .replace(
+              /^([\s\S]{1,2500})[\s\S]{2500,}([\s\S]{0,3500})$/,
+              "$1\n[intermediate model output omitted]\n$2"
+            );
+          rejectPromise(new Error(
+            `Local Image-to-3D execution failed${output ? `:\n${output}` : `: ${error.message}`}`
+          ));
+          return;
+        }
+        try {
+          const file = await readFile(outputPath);
+          if (file.byteLength < 20 || file.toString("ascii", 0, 4) !== "glTF") {
+            throw new Error("The configured Image-to-3D command did not produce a valid binary GLB.");
+          }
+          resolvePromise();
+        } catch (validationError) {
+          rejectPromise(validationError);
+        }
+      }
+    );
+  });
+}
+
 export async function runBlenderHeadless(
   options: RunBlenderHeadlessOptions
 ): Promise<BlenderHeadlessResult> {
@@ -681,8 +973,12 @@ export async function runBlenderHeadless(
   ) {
     throw new TypeError("outputGlbName must be a simple filename without an extension or path.");
   }
-  if (!options.pythonScript.trim() || options.pythonScript.length > MAX_SCRIPT_LENGTH) {
-    throw new RangeError(`pythonScript must contain 1 to ${MAX_SCRIPT_LENGTH} characters.`);
+  const pythonScript = options.pythonScript;
+  if (options.sourceImagePath === undefined && (pythonScript === undefined || !pythonScript.trim())) {
+    throw new TypeError("Provide either pythonScript or sourceImagePath.");
+  }
+  if (pythonScript !== undefined && pythonScript.length > MAX_SCRIPT_LENGTH) {
+    throw new RangeError(`pythonScript must contain at most ${MAX_SCRIPT_LENGTH} characters.`);
   }
   const maxTriangles = options.maxTriangles ?? DEFAULT_TRIANGLE_BUDGET[options.target];
   if (
@@ -696,6 +992,21 @@ export async function runBlenderHeadless(
   }
 
   const workspaceRoot = findWorkspaceRoot();
+  const sourceImagePath = options.sourceImagePath === undefined
+    ? undefined
+    : await resolveWorkspaceFilePath(options.sourceImagePath, "Image");
+  if (sourceImagePath !== undefined && !/\.(?:png|jpe?g|webp|bmp)$/i.test(sourceImagePath)) {
+    throw new TypeError("sourceImagePath must point to a PNG, JPEG, WebP, or BMP image.");
+  }
+  const imageTo3dCommand = sourceImagePath === undefined
+    ? undefined
+    : process.env.IMAGE_TO_3D_CMD?.trim() || await readDotEnvValue(workspaceRoot, "IMAGE_TO_3D_CMD");
+  if (sourceImagePath !== undefined && !imageTo3dCommand) {
+    throw new Error(
+      "Image-to-3D is not configured. Set IMAGE_TO_3D_CMD to a local command template " +
+      'containing {input} and {output}, for example: "python image_to_3d.py --image {input} --output {output}".'
+    );
+  }
   const blenderExecutable = await findBlenderExecutable(workspaceRoot);
   const publicDirectory = join(workspaceRoot, "playground", "public");
   await mkdir(publicDirectory, { recursive: true });
@@ -711,13 +1022,34 @@ export async function runBlenderHeadless(
     publicDirectory,
     `.${options.outputGlbName}.${randomUUID()}.optimized.glb`
   );
+  const imageTo3dOutputPath = join(temporaryDirectory, "image-model.glb");
 
   try {
-    const pythonSource = createHeadlessScript(options.pythonScript, rawOutputPath, maxTriangles);
+    if (sourceImagePath !== undefined && imageTo3dCommand !== undefined) {
+      await executeImageTo3D(imageTo3dCommand, sourceImagePath, imageTo3dOutputPath);
+    }
+    const pythonSource = createHeadlessScript(
+      pythonScript ?? "",
+      rawOutputPath,
+      maxTriangles,
+      sourceImagePath === undefined ? null : imageTo3dOutputPath,
+      sourceImagePath === undefined
+    );
     await writeFile(pythonFile, pythonSource, { encoding: "utf8", flag: "wx" });
-    await executeBlender(blenderExecutable, pythonFile);
-
-    const rawBuffer = new Uint8Array(await readFile(rawOutputPath));
+    const blenderOutput = await executeBlender(blenderExecutable, pythonFile);
+    let rawBuffer: Uint8Array;
+    try {
+      rawBuffer = new Uint8Array(await readFile(rawOutputPath));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const output = [blenderOutput.stderr.trim(), blenderOutput.stdout.trim()]
+        .filter(Boolean)
+        .join("\n")
+        .slice(-6000);
+      throw new Error(
+        `Blender completed without producing a GLB${output ? `:\n${output}` : "."}`
+      );
+    }
     const before = await auditGlbBuffer(rawBuffer);
     if (before.triangleCount > maxTriangles) {
       throw new RangeError(

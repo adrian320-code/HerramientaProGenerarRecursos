@@ -19,6 +19,8 @@
 - Para generar un modelo `.glb` a partir de una imagen, analiza y modela sus piezas por separado; usa subdivisiones suficientes con `shade_smooth`, biseles `BEVEL` moderados y materiales PBR con mapas procedurales empaquetados de color, rugosidad, metalicidad y relieve. Añade emisión solo a las superficies que realmente iluminan (por ejemplo, LED).
 - Prioriza la fidelidad visual dentro del presupuesto de 24 000 triángulos para `web` y 14 000 para `mobile`. Genera mediante `generate_glb_with_blender` con una receta declarativa validada de `materials` y `parts`; no envíes scripts Python arbitrarios al servidor MCP.
 - Blender se ejecuta en segundo plano desde `BLENDER_PATH` (entorno o `.env`), con fallback a Blender 5.3 y luego a `PATH`. El GLB final se guarda en `playground/public/` y se optimiza antes de devolverlo.
+- Para Image-to-3D, `generate_glb_with_blender` puede recibir `sourceImagePath` dentro del workspace. Requiere que el usuario configure `IMAGE_TO_3D_CMD` localmente como plantilla con `{input}` y `{output}` que produzca un GLB; el bridge ejecuta el binario con argumentos separados, sin shell, y luego lo importa, centra, ajusta al presupuesto y optimiza en Blender. No inventes ni descargues motores neuronales automáticamente.
+- Los showcases que requieran reflejos PBR de sala deben crear primero su `WebGLRenderer` y pasarlo a `createProductShowcase({ renderer })`; selecciona `presentationPreset` global o por producto cuando la pose predeterminada no sea adecuada.
 - No escribas logs ordinarios a stdout desde el servidor MCP stdio.
 - Evita añadir dependencias cuando una API del proyecto existente resuelva el caso.
 

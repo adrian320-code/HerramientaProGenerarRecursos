@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1120" />
+    <meta
+      name="description"
+      content="Biblioteca de recursos SVG descargables para la exposición del proyecto TacnaLaptop."
+    />
+    <title>TacnaLaptop · Recursos visuales</title>
+    <style>
+      :root {
+        font-family: Inter, "Segoe UI", Arial, sans-serif;
+        color: #e8edf5;
+        background: #0b1120;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --panel: #111b2b;
+        --line: #2a384c;
+        --muted: #91a0b4;
+        --cyan: #4bd7d1;
+        --blue: #6698ff;
+        --paper: #f3f1ea;
+      }
+
+      * { box-sizing: border-box; }
+      body { min-width: 320px; min-height: 100vh; margin: 0; }
+      button, a { font: inherit; }
+      button { color: inherit; }
+      a { color: inherit; }
+      .page { width: min(1420px, 100%); margin: 0 auto; padding: 0 32px 48px; }
+      .topbar { display: flex; min-height: 73px; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+      .brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--cyan); border-radius: 11px; color: var(--cyan); font-weight: 850; }
+      .brand strong { display: block; font-size: .73rem; letter-spacing: .14em; }
+      .brand small { display: block; margin-top: 3px; color: #77869a; font-size: .55rem; letter-spacing: .12em; }
+      .back-link { color: #a4b1c2; font-size: .72rem; text-decoration: none; }
+      .back-link:hover { color: white; }
+
+      .intro { padding: 49px 0 26px; }
+      .eyebrow { margin: 0 0 11px; color: var(--cyan); font-size: .61rem; font-weight: 750; letter-spacing: .2em; text-transform: uppercase; }
+      h1 { max-width: 850px; margin: 0; color: #f5f7fb; font-size: clamp(2.2rem,5vw,4.4rem); letter-spacing: -.065em; line-height: .98; }
+      h1 span { color: var(--cyan); }
+      .intro-copy { max-width: 770px; margin: 17px 0 0; color: #99a7ba; font-size: .87rem; line-height: 1.75; }
+      .scope-note { display: inline-flex; align-items: center; gap: 8px; margin-top: 17px; padding: 7px 10px; border: 1px solid #35445a; border-radius: 6px; background: #111b2b; color: #bdc9d8; font-size: .61rem; letter-spacing: .06em; }
+      .scope-note i { width: 6px; height: 6px; border-radius: 50%; background: #8be0a4; }
+
+      .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0 18px; }
+      .filters { display: flex; flex-wrap: wrap; gap: 7px; }
+      .filter { min-height: 32px; padding: 0 11px; border: 1px solid #344258; border-radius: 999px; background: transparent; color: #a7b3c4; cursor: pointer; font-size: .62rem; }
+      .filter[aria-pressed="true"] { border-color: var(--cyan); background: #123035; color: #d3fffb; }
+      .asset-count { color: #7e8da1; font-size: .59rem; letter-spacing: .14em; white-space: nowrap; }
+
+      .resource-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+      .resource-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(145deg,#131e2e,#0f1826); }
+      .resource-card[hidden] { display: none; }
+      .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 17px 12px; }
+      .card-heading h2 { margin: 0; color: #eff3f8; font-size: .84rem; letter-spacing: -.015em; }
+      .card-heading p { margin: 6px 0 0; color: #8594a8; font-size: .66rem; line-height: 1.5; }
+      .slide-tag { flex: 0 0 auto; padding: 6px 8px; border: 1px solid #3b4b60; border-radius: 5px; color: #aab9ca; font-size: .54rem; letter-spacing: .1em; white-space: nowrap; }
+      .asset-preview { margin: 0 13px; overflow: hidden; border: 1px solid #344256; border-radius: 7px; background: var(--paper); }
+      .asset-preview svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+      .card-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px 15px; }
+      .card-footer small { color: #8290a4; font-size: .58rem; line-height: 1.45; }
+      .download-button { display: inline-flex; min-height: 33px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px; padding: 0 11px; border: 1px solid #4a6374; border-radius: 7px; background: #182b36; color: #c9fcf4; cursor: pointer; font-size: .61rem; font-weight: 700; transition: background .16s,border-color .16s; }
+      .download-button:hover { border-color: var(--cyan); background: #1b3a43; }
+      .download-button svg { width: 13px; height: 13px; }
+      .source-note { margin: 20px 2px 0; color: #718198; font-size: .63rem; line-height: 1.6; }
+      .footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 31px; padding-top: 15px; border-top: 1px solid var(--line); color: #6f7e92; font-size: .55rem; letter-spacing: .12em; text-transform: uppercase; }
+      .toast { position: fixed; right: 20px; bottom: 20px; z-index: 4; max-width: calc(100vw - 40px); padding: 11px 15px; border: 1px solid #50d7c8; border-radius: 8px; background: #10272a; color: #d9fffa; box-shadow: 0 12px 35px #0005; font-size: .7rem; opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity .2s,transform .2s; }
+      .toast.is-visible { opacity: 1; transform: translateY(0); }
+
+      @media(max-width:760px) {
+        .page { padding-right: 17px; padding-left: 17px; }
+        .resource-grid { grid-template-columns: 1fr; }
+        .intro { padding-top: 37px; }
+      }
+      @media(max-width:470px) {
+        .topbar { min-height: 65px; }
+        .brand strong { font-size: .64rem; }
+        .back-link { font-size: .63rem; }
+        .toolbar { align-items: flex-start; flex-direction: column; }
+        .filters { gap: 6px; }
+        .filter { min-height: 30px; padding: 0 9px; font-size: .57rem; }
+        .card-heading h2 { font-size: .78rem; }
+        .slide-tag { font-size: .49rem; }
+        .card-footer { align-items: flex-start; flex-direction: column; }
+        .download-button { align-self: flex-end; }
+        .footer { flex-direction: column; }
+      }
+      @media(prefers-reduced-motion:reduce) {
+        *,*::before,*::after { scroll-behavior: auto!important; transition-duration: .01ms!important; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Volver al playground">
+          <span class="brand-mark">T</span>
+          <span><strong>TACNALAPTOP</strong><small>BIBLIOTECA DE RECURSOS VISUALES</small></span>
+        </a>
+        <a class="back-link" href="/">Volver al laboratorio ↗</a>
+      </header>
+
+      <main>
+        <section class="intro">
+          <p class="eyebrow">KIT DE APOYO · EXPOSICIÓN ACADÉMICA</p>
+          <h1>Recursos visuales para<br /><span>TacnaLaptop.</span></h1>
+          <p class="intro-copy">Diagramas independientes para incorporar en una presentación Genially sobre la plataforma e-commerce y su API REST. Cada pieza se descarga como SVG para cargarla o escalarla sin perder nitidez.</p>
+          <span class="scope-note"><i></i> Recursos gráficos solamente · no es la presentación ni la tienda real</span>
+        </section>
+
+        <section aria-label="Biblioteca de recursos">
+          <div class="toolbar">
+            <div class="filters" role="group" aria-label="Filtrar recursos">
+              <button class="filter" type="button" data-filter="all" aria-pressed="true">Todos</button>
+              <button class="filter" type="button" data-filter="architecture" aria-pressed="false">Arquitectura</button>
+              <button class="filter" type="button" data-filter="experience" aria-pressed="false">Experiencia</button>
+              <button class="filter" type="button" data-filter="operations" aria-pressed="false">Operaciones</button>
+              <button class="filter" type="button" data-filter="trust" aria-pressed="false">Seguridad y calidad</button>
+            </div>
+            <span class="asset-count"><span data-visible-count>8</span> SVG LISTOS PARA DESCARGAR</span>
+          </div>
+
+          <div class="resource-grid" data-resource-grid></div>
+          <p class="source-note">Contenido basado en el documento de contexto del proyecto. La agrupación de dominios de datos es conceptual: no sustituye al diagrama entidad-relación completo. Antes de exponer URLs de producción o resultados de seguridad, confirma que sigan vigentes en el entorno desplegado.</p>
+        </section>
+      </main>
+
+      <footer class="footer"><span>TACNALAPTOP · APSTI · IESTP FRANCISCO DE PAULA GONZÁLEZ VIGIL</span><span>SVG VECTORIAL · SIN DEPENDENCIAS EXTERNAS</span></footer>
+    </div>
+    <div class="toast" data-toast role="status" aria-live="polite"></div>
+
+    <script>
+      (() => {
+        const colors = {
+          ink: "#172033",
+          muted: "#667085",
+          cyan: "#16b8b0",
+          blue: "#4778f5",
+          amber: "#f0a44b",
+          paper: "#f3f1ea",
+          white: "#fffefa",
+          red: "#e56e67",
+          green: "#3f9e75",
+          line: "#d7d9d4"
+        };
+        const arrow = (id, color = colors.cyan) => `
+          <marker id="${id}" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+            <path d="M0 0 10 5 0 10Z" fill="${color}"/>
+          </marker>`;
+        const text = (x, y, value, size = 17, fill = colors.ink, weight = 600, extra = "") =>
+          `<text x="${x}" y="${y}" fill="${fill}" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="${size}" font-weight="${weight}" ${extra}>${value}</text>`;
+        const box = (x, y, width, height, fill = colors.white, stroke = colors.line, radius = 15) =>
+          `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+        const base = (title, body, background = colors.paper) => `
+          <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-label="${title}">
+            <rect width="960" height="540" rx="22" fill="${background}"/>
+            <path d="M45 77H915" stroke="${colors.line}" stroke-width="2"/>
+            ${text(48, 51, title.toUpperCase(), 14, colors.muted, 700, 'letter-spacing="3"')}
+            ${body}
+          </svg>`;
+
+        const assets = [
+          {
+            id: "problem-solution",
+            slide: "LÁMINA 02",
+            category: "experience",
+            title: "Problemática → solución",
+            description: "Contrasta el control disperso del inventario con la plataforma digital propuesta.",
+            fit: "Úsalo en: problemática y objetivo",
+            svg: base("Del catálogo estático a una plataforma conectada", `
+              <defs>${arrow("a1", colors.cyan)}</defs>
+              ${box(48, 125, 345, 305, "#fffefa", "#d9d8d1", 19)}
+              ${text(78, 171, "ANTES", 13, colors.red, 800, 'letter-spacing="2"')}
+              ${text(78, 207, "Gestión dispersa", 26, colors.ink, 800)}
+              ${text(78, 242, "Catálogos estáticos y procesos manuales", 15, colors.muted, 500)}
+              ${box(77, 269, 285, 42, "#f7e9e6", "#efd3ce", 9)}
+              ${text(94, 296, "Stock difícil de mantener al día", 15, colors.ink, 600)}
+              ${box(77, 321, 285, 42, "#f7eee0", "#eadbc0", 9)}
+              ${text(94, 348, "Precios y pedidos dispersos", 15, colors.ink, 600)}
+              ${box(77, 373, 285, 36, "#f7e9e6", "#efd3ce", 9)}
+              ${text(94, 397, "Sin seguimiento estructurado", 14, colors.ink, 600)}
+              <path d="M414 277h118" stroke="${colors.cyan}" stroke-width="5" marker-end="url(#a1)"/>
+              ${text(422, 250, "DIGITALIZAR", 12, colors.muted, 800, 'letter-spacing="2"')}
+              ${box(567, 125, 345, 305, "#102033", "#263a52", 19)}
+              ${text(597, 171, "PROPUESTA", 13, colors.cyan, 800, 'letter-spacing="2"')}
+              ${text(597, 207, "TacnaLaptop", 27, "#fffefa", 800)}
+              ${text(597, 242, "Un flujo central para vender y administrar", 14, "#b7c4d5", 500)}
+              <circle cx="616" cy="292" r="13" fill="${colors.cyan}"/>
+              ${text(611, 297, "✓", 14, "#102033", 800)}
+              ${text(641, 298, "Catálogo y disponibilidad", 15, "#fffefa", 600)}
+              <circle cx="616" cy="341" r="13" fill="${colors.cyan}"/>
+              ${text(611, 346, "✓", 14, "#102033", 800)}
+              ${text(641, 347, "Carrito y registro de pedidos", 15, "#fffefa", 600)}
+              <circle cx="616" cy="390" r="13" fill="${colors.cyan}"/>
+              ${text(611, 395, "✓", 14, "#102033", 800)}
+              ${text(641, 396, "Roles y administración", 15, "#fffefa", 600)}
+              ${text(480, 484, "COMERCIO TECNOLÓGICO LOCAL · INFORMACIÓN MÁS ORDENADA", 13, colors.muted, 700, 'text-anchor="middle" letter-spacing="2"')}
+            `)
+          },
+          {
+            id: "mvc-api",
+            slide: "LÁMINA 04",
+            category: "architecture",
+            title: "Arquitectura MVC + API REST",
+            description: "Muestra los dos canales que conviven: aplicación web MVC y endpoints JSON.",
+            fit: "Úsalo en: arquitectura del sistema",
+            svg: base("Arquitectura de aplicación y servicios", `
+              <defs>${arrow("a2", colors.blue)}</defs>
+              ${text(58, 112, "APLICACIÓN WEB · MVC", 13, colors.blue, 800, 'letter-spacing="2"')}
+              ${box(55, 142, 172, 80, "#fffefa", "#d7d9d4", 13)}
+              ${text(141, 174, "Cliente / Admin", 17, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(141, 198, "Navegador", 13, colors.muted, 500, 'text-anchor="middle"')}
+              <path d="M228 182h54" stroke="${colors.blue}" stroke-width="3" marker-end="url(#a2)"/>
+              ${box(525, 142, 164, 80, "#eaf0ff", "#c5d5ff", 13)}
+              ${text(607, 174, "Modelos", 18, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(607, 198, "Datos", 13, colors.muted, 500, 'text-anchor="middle"')}
+              ${box(294, 142, 164, 80, "#eaf0ff", "#c5d5ff", 13)}
+              ${text(376, 174, "Controladores", 16, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(376, 198, "Reglas y flujo", 13, colors.muted, 500, 'text-anchor="middle"')}
+              <path d="M459 182h54" stroke="${colors.blue}" stroke-width="3" marker-end="url(#a2)"/>
+              ${box(755, 142, 150, 80, "#e5f6f2", "#b8e3d9", 13)}
+              ${text(830, 174, "Base de datos", 16, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(830, 198, "MySQL / MariaDB", 12, colors.muted, 500, 'text-anchor="middle"')}
+              <path d="M690 182h54" stroke="${colors.blue}" stroke-width="3" marker-end="url(#a2)"/>
+              <path d="M376 224v42" stroke="${colors.blue}" stroke-width="3" marker-end="url(#a2)"/>
+              ${box(294, 276, 164, 59, "#fffefa", "#d7d9d4", 11)}
+              ${text(376, 300, "Vistas", 16, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(376, 321, "HTML · Bootstrap", 12, colors.muted, 500, 'text-anchor="middle"')}
+              ${box(55, 361, 172, 70, "#fffefa", "#d7d9d4", 12)}
+              ${text(141, 391, "App / cliente", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(141, 415, "Móvil · integración", 12, colors.muted, 500, 'text-anchor="middle"')}
+              <path d="M228 396h54" stroke="${colors.cyan}" stroke-width="3" marker-end="url(#a2)"/>
+              ${box(294, 361, 233, 70, "#e8fbf8", "#a9e3dd", 12)}
+              ${text(410, 391, "API REST · /api/v1", 16, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(410, 415, "Rutas públicas y protegidas", 12, colors.muted, 500, 'text-anchor="middle"')}
+              <path d="M529 396h54" stroke="${colors.cyan}" stroke-width="3" marker-end="url(#a2)"/>
+              ${box(595, 361, 216, 70, "#172338", "#314660", 12)}
+              ${text(703, 391, "Respuestas JSON", 15, "#fffefa", 750, 'text-anchor="middle"')}
+              ${text(703, 415, "Apps / integraciones", 12, "#b9c9d9", 500, 'text-anchor="middle"')}
+              ${text(480, 485, "VISTAS RENDERIZADAS Y API JSON · DOS FORMAS DE ACCEDER AL SISTEMA", 12, colors.muted, 700, 'text-anchor="middle" letter-spacing="1.6"')}
+            `)
+          },
+          {
+            id: "technology-stack",
+            slide: "LÁMINA 03",
+            category: "architecture",
+            title: "Stack tecnológico",
+            description: "Resume las tecnologías indicadas para la aplicación y sus capas.",
+            fit: "Úsalo en: stack tecnológico",
+            svg: base("Tecnologías que componen TacnaLaptop", `
+              ${box(55, 112, 850, 76, "#172338", "#2c4058", 14)}
+              ${text(82, 145, "APLICACIÓN", 12, colors.cyan, 800, 'letter-spacing="2"')}
+              ${text(82, 171, "CodeIgniter 4.7.5", 23, "#fffefa", 800)}
+              ${text(523, 159, "PHP 8.2+", 18, "#dce7f3", 700)}
+              ${text(676, 159, "MVC", 18, "#dce7f3", 700)}
+              ${box(55, 211, 410, 113, "#fffefa", "#d7d9d4", 14)}
+              ${text(82, 247, "DATOS", 12, colors.blue, 800, 'letter-spacing="2"')}
+              ${text(82, 283, "MySQL / MariaDB", 24, colors.ink, 800)}
+              ${text(82, 307, "InnoDB · 25 tablas relacionadas", 14, colors.muted, 500)}
+              ${box(485, 211, 420, 113, "#fffefa", "#d7d9d4", 14)}
+              ${text(512, 247, "IDENTIDAD Y ACCESO", 12, colors.cyan, 800, 'letter-spacing="2"')}
+              ${text(512, 283, "CodeIgniter Shield", 23, colors.ink, 800)}
+              ${text(512, 307, "Roles · sesiones · tokens Bearer", 14, colors.muted, 500)}
+              ${box(55, 347, 410, 91, "#fffefa", "#d7d9d4", 14)}
+              ${text(82, 381, "INTERFAZ", 12, colors.amber, 800, 'letter-spacing="2"')}
+              ${text(82, 415, "HTML5 · CSS3 · Bootstrap · JavaScript", 17, colors.ink, 750)}
+              ${box(485, 347, 420, 91, "#e8fbf8", "#b4e5dc", 14)}
+              ${text(512, 381, "INTEGRACIÓN", 12, colors.green, 800, 'letter-spacing="2"')}
+              ${text(512, 415, "API REST · JSON", 21, colors.ink, 800)}
+              ${text(480, 489, "CAPAS CON RESPONSABILIDADES DIFERENTES · UNA PLATAFORMA", 12, colors.muted, 700, 'text-anchor="middle" letter-spacing="1.7"')}
+            `)
+          },
+          {
+            id: "data-domains",
+            slide: "LÁMINA 05",
+            category: "architecture",
+            title: "Dominios de la base de datos",
+            description: "Agrupación conceptual de los tipos de información; no es un ERD tabla por tabla.",
+            fit: "Úsalo en: modelo de datos",
+            svg: base("Base relacional · dominios de información", `
+              <path d="M480 189 480 233M345 267 395 267M615 267 565 267M365 377 417 341M595 377 543 341M480 405v-36" stroke="#9ba8b5" stroke-width="2.5" fill="none"/>
+              <circle cx="480" cy="285" r="91" fill="#172338" stroke="#263b54" stroke-width="3"/>
+              ${text(480, 269, "MySQL / MariaDB", 17, "#dbe6f4", 700, 'text-anchor="middle"')}
+              ${text(480, 312, "25", 39, colors.cyan, 850, 'text-anchor="middle"')}
+              ${text(480, 337, "TABLAS", 11, "#b7c5d6", 800, 'text-anchor="middle" letter-spacing="2"')}
+              ${box(365, 103, 230, 70, "#fffefa", "#d7d9d4", 12)}
+              ${text(480, 134, "CATÁLOGO", 13, colors.blue, 800, 'text-anchor="middle" letter-spacing="1.5"')}
+              ${text(480, 157, "Productos · categorías", 14, colors.ink, 600, 'text-anchor="middle"')}
+              ${box(70, 226, 270, 82, "#fffefa", "#d7d9d4", 12)}
+              ${text(205, 259, "COMPRA", 13, colors.amber, 800, 'text-anchor="middle" letter-spacing="1.5"')}
+              ${text(205, 284, "Carrito · pedidos · detalles", 14, colors.ink, 600, 'text-anchor="middle"')}
+              ${box(620, 226, 270, 82, "#fffefa", "#d7d9d4", 12)}
+              ${text(755, 259, "USUARIOS", 13, colors.green, 800, 'text-anchor="middle" letter-spacing="1.5"')}
+              ${text(755, 284, "Roles · direcciones · sesiones", 14, colors.ink, 600, 'text-anchor="middle"')}
+              ${box(83, 353, 262, 79, "#fffefa", "#d7d9d4", 12)}
+              ${text(214, 384, "VITRINA", 13, colors.cyan, 800, 'text-anchor="middle" letter-spacing="1.5"')}
+              ${text(214, 409, "Banners · secciones", 14, colors.ink, 600, 'text-anchor="middle"')}
+              ${box(615, 353, 262, 79, "#fffefa", "#d7d9d4", 12)}
+              ${text(746, 384, "ATENCIÓN", 13, colors.red, 800, 'text-anchor="middle" letter-spacing="1.5"')}
+              ${text(746, 409, "Reclamaciones · pagos", 14, colors.ink, 600, 'text-anchor="middle"')}
+              ${text(480, 477, "DOMINIOS CONCEPTUALES · NO REPRESENTA TODAS LAS RELACIONES NI TABLAS", 11, colors.muted, 700, 'text-anchor="middle" letter-spacing="1.5"')}
+            `)
+          },
+          {
+            id: "customer-flow",
+            slide: "LÁMINA 06",
+            category: "experience",
+            title: "Recorrido del cliente",
+            description: "Visualiza el proceso de compra descrito en el contexto, desde el catálogo hasta el historial.",
+            fit: "Úsalo en: funcionalidades del cliente",
+            svg: base("Flujo de compra · experiencia del cliente", `
+              <defs>${arrow("a5", colors.blue)}</defs>
+              <path d="M146 246h130M305 246h130M464 246h130M623 246h130" stroke="#aab4c0" stroke-width="3" marker-end="url(#a5)"/>
+              ${[123,282,441,600,759,840].map((x,i) => `<circle cx="${x}" cy="246" r="35" fill="${i < 5 ? "#e8eeff" : "#dcf5ee"}" stroke="${i < 5 ? "#b9cbff" : "#a8ddcc"}" stroke-width="2"/>${text(x, 253, String(i + 1).padStart(2,"0"), 16, i < 5 ? colors.blue : colors.green, 800, 'text-anchor="middle"')}`).join("")}
+              ${text(123, 313, "Explorar", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(123, 336, "Categorías", 12, colors.muted, 500, 'text-anchor="middle"')}
+              ${text(282, 313, "Buscar", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(282, 336, "Filtrar productos", 12, colors.muted, 500, 'text-anchor="middle"')}
+              ${text(441, 313, "Verificar", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(441, 336, "Activo · stock", 12, colors.muted, 500, 'text-anchor="middle"')}
+              ${text(600, 313, "Carrito", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(600, 336, "Resumen", 12, colors.muted, 500, 'text-anchor="middle"')}
+              ${text(759, 313, "Checkout", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(759, 336, "Dirección · pago", 12, colors.muted, 500, 'text-anchor="middle"')}
+              ${text(840, 313, "Pedido", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(840, 336, "Registro · historial", 12, colors.muted, 500, 'text-anchor="middle"')}
+              ${box(166, 384, 628, 51, "#e8fbf8", "#b4e5dc", 11)}
+              ${text(480, 416, "CUENTA DE USUARIO · PERFIL · DIRECCIONES · PEDIDOS", 13, colors.ink, 700, 'text-anchor="middle" letter-spacing="1"')}
+              ${text(480, 485, "UN RECORRIDO ORDENADO · DISPONIBILIDAD CONSULTADA EN EL CATÁLOGO", 11, colors.muted, 700, 'text-anchor="middle" letter-spacing="1.3"')}
+            `)
+          },
+          {
+            id: "admin-operations",
+            slide: "LÁMINA 07",
+            category: "operations",
+            title: "Operación administrativa",
+            description: "Resume la gestión del catálogo, la vitrina, los clientes y los pedidos desde el panel admin.",
+            fit: "Úsalo en: panel administrativo",
+            svg: base("Panel administrativo · control operativo", `
+              ${box(58, 124, 208, 292, "#172338", "#2c4058", 17)}
+              ${text(86, 165, "ADMIN", 12, colors.cyan, 800, 'letter-spacing="2"')}
+              ${text(86, 203, "Panel", 25, "#fffefa", 800)}
+              <path d="M86 227h150" stroke="#3c4d63" stroke-width="2"/>
+              ${["Productos","Categorías","Banners","Pedidos","Clientes"].map((item,i) => `${box(81, 246+i*31, 160, 25, i===0 ? "#26364d" : "#1d2b3f", "#34465d", 5)}${text(96, 263+i*31, item, 12, i===0 ? "#fffefa" : "#c2cfde", 600)}`).join("")}
+              <path d="M267 270h72M267 350h72M490 270h72M490 350h72" stroke="#4bd7d1" stroke-width="2.5"/>
+              <circle cx="347" cy="270" r="5" fill="${colors.cyan}"/><circle cx="347" cy="350" r="5" fill="${colors.cyan}"/>
+              <circle cx="566" cy="270" r="5" fill="${colors.cyan}"/><circle cx="566" cy="350" r="5" fill="${colors.cyan}"/>
+              ${box(353, 226, 129, 88, "#fffefa", "#d7d9d4", 11)}
+              ${text(418, 259, "CRUD", 22, colors.blue, 850, 'text-anchor="middle"')}
+              ${text(418, 286, "Productos", 13, colors.ink, 650, 'text-anchor="middle"')}
+              ${box(353, 323, 129, 88, "#fffefa", "#d7d9d4", 11)}
+              ${text(418, 356, "VITRINA", 13, colors.amber, 850, 'text-anchor="middle" letter-spacing="1"')}
+              ${text(418, 383, "Categorías · banners", 11, colors.ink, 600, 'text-anchor="middle"')}
+              ${box(571, 226, 319, 88, "#e8fbf8", "#b4e5dc", 11)}
+              ${text(598, 260, "Control de catálogo", 17, colors.ink, 750)}
+              ${text(598, 287, "Estado · stock · precio · imágenes", 13, colors.muted, 550)}
+              ${box(571, 323, 319, 88, "#e8fbf8", "#b4e5dc", 11)}
+              ${text(598, 357, "Seguimiento", 17, colors.ink, 750)}
+              ${text(598, 384, "Pedidos · clientes · estados", 13, colors.muted, 550)}
+              ${text(480, 476, "GESTIÓN RESTRINGIDA AL ROL ADMINISTRADOR", 12, colors.muted, 700, 'text-anchor="middle" letter-spacing="1.7"')}
+            `)
+          },
+          {
+            id: "security",
+            slide: "LÁMINA 08",
+            category: "trust",
+            title: "Capas de seguridad",
+            description: "Convierte los controles descritos en el proyecto en una infografía legible.",
+            fit: "Úsalo en: seguridad y despliegue",
+            svg: base("Protección en capas · aplicación web y API", `
+              ${box(48, 112, 864, 75, "#172338", "#2c4058", 13)}
+              ${text(78, 145, "PRODUCCIÓN", 12, colors.cyan, 800, 'letter-spacing="2"')}
+              ${text(78, 171, "CI_ENVIRONMENT = production", 18, "#fffefa", 750)}
+              ${text(532, 158, "DBDebug = false", 16, "#d3dce8", 650)}
+              ${box(48, 207, 420, 76, "#fffefa", "#d7d9d4", 12)}
+              ${text(75, 240, "AUTENTICACIÓN", 11, colors.blue, 800, 'letter-spacing="1.6"')}
+              ${text(75, 265, "Shield · roles admin / user", 16, colors.ink, 700)}
+              ${box(492, 207, 420, 76, "#fffefa", "#d7d9d4", 12)}
+              ${text(519, 240, "API PROTEGIDA", 11, colors.cyan, 800, 'letter-spacing="1.6"')}
+              ${text(519, 265, "Bearer token · filtros de acceso", 16, colors.ink, 700)}
+              ${box(48, 302, 270, 88, "#fffefa", "#d7d9d4", 12)}
+              ${text(72, 336, "SQL INJECTION", 11, colors.red, 800, 'letter-spacing="1.2"')}
+              ${text(72, 368, "Query Builder parametrizado", 14, colors.ink, 700)}
+              ${box(345, 302, 270, 88, "#fffefa", "#d7d9d4", 12)}
+              ${text(369, 336, "XSS", 11, colors.amber, 800, 'letter-spacing="1.2"')}
+              ${text(369, 368, "Escapado de salida · esc()", 14, colors.ink, 700)}
+              ${box(642, 302, 270, 88, "#fffefa", "#d7d9d4", 12)}
+              ${text(666, 336, "CSRF", 11, colors.blue, 800, 'letter-spacing="1.2"')}
+              ${text(666, 368, "Tokens en forms y API admin", 14, colors.ink, 700)}
+              ${box(48, 407, 864, 45, "#e9f4ed", "#b9d8c2", 9)}
+              ${text(480, 436, "ARCHIVOS SENSIBLES BLOQUEADOS · .env / app / writable / vendor → 403", 13, colors.ink, 700, 'text-anchor="middle"')}
+              ${text(480, 493, "CONTROLES DESCRITOS EN EL CONTEXTO DEL PROYECTO", 10, colors.muted, 700, 'text-anchor="middle" letter-spacing="1.5"')}
+            `)
+          },
+          {
+            id: "api-quality",
+            slide: "LÁMINA 09",
+            category: "trust",
+            title: "API REST y validación",
+            description: "Representa métodos, protección y respuestas HTTP mencionadas en el contexto.",
+            fit: "Úsalo en: pruebas y calidad",
+            svg: base("API REST · validación y respuestas", `
+              <defs>${arrow("a8", colors.blue)}</defs>
+              ${box(50, 124, 230, 95, "#172338", "#2c4058", 13)}
+              ${text(78, 158, "CLIENTE", 12, colors.cyan, 800, 'letter-spacing="1.7"')}
+              ${text(78, 190, "Web · Postman · App", 17, "#fffefa", 700)}
+              <path d="M282 171h74" stroke="${colors.blue}" stroke-width="3" marker-end="url(#a8)"/>
+              ${box(365, 124, 229, 95, "#e9efff", "#c5d5ff", 13)}
+              ${text(480, 159, "API REST", 20, colors.ink, 850, 'text-anchor="middle"')}
+              ${text(480, 190, "Rutas · filtros · validación", 13, colors.muted, 550, 'text-anchor="middle"')}
+              <path d="M596 171h74" stroke="${colors.blue}" stroke-width="3" marker-end="url(#a8)"/>
+              ${box(679, 124, 230, 95, "#e8fbf8", "#b4e5dc", 13)}
+              ${text(794, 159, "JSON", 20, colors.ink, 850, 'text-anchor="middle"')}
+              ${text(794, 190, "Respuesta estandarizada", 13, colors.muted, 550, 'text-anchor="middle"')}
+              ${text(76, 268, "LECTURA PÚBLICA", 11, colors.green, 800, 'letter-spacing="1.7"')}
+              ${box(76, 285, 175, 47, "#e9f4ed", "#b9d8c2", 9)}
+              ${text(163, 315, "GET → 200 OK", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(310, 268, "ESCRITURA PROTEGIDA", 11, colors.blue, 800, 'letter-spacing="1.4"')}
+              ${box(310, 285, 190, 47, "#e9efff", "#c5d5ff", 9)}
+              ${text(405, 315, "POST → 201", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(546, 268, "CONTROL DE ACCESO", 11, colors.amber, 800, 'letter-spacing="1.4"')}
+              ${box(546, 285, 148, 47, "#fff1df", "#efd7b5", 9)}
+              ${text(620, 315, "401 · 403", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${text(742, 268, "VALIDACIÓN", 11, colors.red, 800, 'letter-spacing="1.4"')}
+              ${box(742, 285, 156, 47, "#f9e9e6", "#efd0ca", 9)}
+              ${text(820, 315, "404 · 422", 15, colors.ink, 750, 'text-anchor="middle"')}
+              ${box(76, 360, 822, 68, "#fffefa", "#d7d9d4", 11)}
+              ${text(102, 390, "VERIFICACIÓN", 11, colors.muted, 800, 'letter-spacing="1.5"')}
+              ${text(102, 414, "CRUD funcional · roles · Postman · revisión de logs", 16, colors.ink, 700)}
+              ${text(480, 482, "CÓDIGOS ILUSTRATIVOS DEL CONTRATO DOCUMENTADO · NO SON UNA PRUEBA EN VIVO", 10, colors.muted, 700, 'text-anchor="middle" letter-spacing="1.15"')}
+            `)
+          }
+        ];
+
+        const grid = document.querySelector("[data-resource-grid]");
+        const countLabel = document.querySelector("[data-visible-count]");
+        const toast = document.querySelector("[data-toast]");
+        let toastTimer = 0;
+
+        function escapeHtml(value) {
+          return value.replace(/[&<>"']/g, (character) => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+          })[character]);
+        }
+
+        function renderAssets() {
+          grid.innerHTML = assets.map((asset) => `
+            <article class="resource-card" data-category="${asset.category}" data-asset="${asset.id}">
+              <header class="card-heading">
+                <div><h2>${escapeHtml(asset.title)}</h2><p>${escapeHtml(asset.description)}</p></div>
+                <span class="slide-tag">${asset.slide}</span>
+              </header>
+              <div class="asset-preview">${asset.svg}</div>
+              <footer class="card-footer">
+                <small>${escapeHtml(asset.fit)}<br />SVG vectorial · 16:9</small>
+                <button class="download-button" type="button" data-download="${asset.id}" aria-label="Descargar ${escapeHtml(asset.title)} como SVG">
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 14v2h12v-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  Descargar SVG
+                </button>
+              </footer>
+            </article>
+          `).join("");
+        }
+
+        function showToast(message) {
+          toast.textContent = message;
+          toast.classList.add("is-visible");
+          window.clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2200);
+        }
+
+        function handleDownload(event) {
+          const button = event.target.closest("[data-download]");
+          if (!button) return;
+          const asset = assets.find((item) => item.id === button.dataset.download);
+          const card = button.closest(".resource-card");
+          const svg = card?.querySelector("svg");
+          if (!asset || !svg) {
+            showToast("No se pudo preparar el archivo SVG.");
+            return;
+          }
+          const source = new XMLSerializer().serializeToString(svg.cloneNode(true));
+          const url = URL.createObjectURL(new Blob([source], { type: "image/svg+xml;charset=utf-8" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `tacnalaptop-${asset.id}.svg`;
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 0);
+          showToast(`${asset.title} · SVG listo para Genially`);
+        }
+
+        function handleFilter(event) {
+          const button = event.target.closest("[data-filter]");
+          if (!button) return;
+          const selected = button.dataset.filter;
+          let visibleCount = 0;
+          for (const card of grid.querySelectorAll(".resource-card")) {
+            const visible = selected === "all" || card.dataset.category === selected;
+            card.hidden = !visible;
+            if (visible) visibleCount += 1;
+          }
+          for (const filter of document.querySelectorAll("[data-filter]")) {
+            filter.setAttribute("aria-pressed", String(filter === button));
+          }
+          countLabel.textContent = String(visibleCount);
+        }
+
+        renderAssets();
+        grid.addEventListener("click", handleDownload);
+        document.querySelector(".filters").addEventListener("click", handleFilter);
+      })();
+    </script>
+  </body>
+</html>

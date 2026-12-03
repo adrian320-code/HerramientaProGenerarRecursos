@@ -1,0 +1,215 @@
+.visual-canvas {
+  isolation: isolate;
+}
+
+.tl-ambient-field {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.tl-ambient-field::before,
+.tl-ambient-field::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+}
+
+.tl-ambient-field::before {
+  inset: -38%;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 30% 35%, rgba(34, 211, 238, 0.18), transparent 34%),
+    radial-gradient(ellipse at 76% 65%, rgba(59, 130, 246, 0.17), transparent 36%),
+    radial-gradient(ellipse at 54% 5%, rgba(16, 185, 129, 0.08), transparent 31%);
+  filter: blur(26px);
+  transform: translate3d(var(--tl-pointer-x, 0px), var(--tl-pointer-y, 0px), 0);
+}
+
+.tl-ambient-field::after {
+  top: -40%;
+  bottom: -40%;
+  left: -52%;
+  width: 36%;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(103, 232, 249, 0.07), transparent);
+  transform: rotate(18deg);
+}
+
+.tl-motion-dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan, #22d3ee);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.8);
+  opacity: 0;
+}
+
+.tl-motion-dot:nth-child(1) {
+  top: 24%;
+  left: 18%;
+  animation-delay: -2s;
+}
+
+.tl-motion-dot:nth-child(2) {
+  top: 72%;
+  left: 81%;
+  width: 4px;
+  height: 4px;
+  background: var(--blue, #3b82f6);
+  animation-delay: -7s;
+}
+
+.tl-motion-dot:nth-child(3) {
+  top: 18%;
+  left: 73%;
+  width: 3px;
+  height: 3px;
+  background: var(--emerald, #10b981);
+  animation-delay: -11s;
+}
+
+.visual-canvas > :not(.tl-ambient-field) {
+  position: relative;
+  z-index: 1;
+}
+
+.tl-motion-toggle {
+  white-space: nowrap;
+}
+
+html.tl-motion-on .tl-ambient-field::before {
+  opacity: 1;
+  animation: tl-aurora-drift 24s ease-in-out infinite alternate;
+}
+
+html.tl-motion-on .tl-ambient-field::after {
+  opacity: 1;
+  animation: tl-light-sweep 17s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+html.tl-motion-on .tl-motion-dot {
+  animation: tl-data-drift 12s ease-in-out infinite;
+}
+
+html.tl-motion-on .story-progress-bar .seg-tab[aria-current="step"] .seg-track {
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.28);
+}
+
+html.tl-motion-on .slide-scene.is-active .s02-split > .split-card,
+html.tl-motion-on .slide-scene.is-active .s03-layers > .tech-layer,
+html.tl-motion-on .slide-scene.is-active .pipeline-6 > .pipe-node,
+html.tl-motion-on .slide-scene.is-active .shield-grid > .shield-pillar,
+html.tl-motion-on .slide-scene.is-active .launch-cards > .env-card {
+  animation: tl-soft-reveal 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html.tl-motion-on .slide-scene.is-active .s02-split > .split-card:not(:first-of-type) {
+  animation-delay: 110ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .s03-layers > .tech-layer:nth-child(2),
+html.tl-motion-on .slide-scene.is-active .shield-grid > .shield-pillar:nth-child(2),
+html.tl-motion-on .slide-scene.is-active .launch-cards > .env-card:nth-child(2) {
+  animation-delay: 90ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .s03-layers > .tech-layer:nth-child(3),
+html.tl-motion-on .slide-scene.is-active .shield-grid > .shield-pillar:nth-child(3) {
+  animation-delay: 180ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .s03-layers > .tech-layer:nth-child(4),
+html.tl-motion-on .slide-scene.is-active .shield-grid > .shield-pillar:nth-child(4) {
+  animation-delay: 270ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .s03-layers > .tech-layer:nth-child(5) {
+  animation-delay: 360ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .pipeline-6 > .pipe-node:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .pipeline-6 > .pipe-node:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .pipeline-6 > .pipe-node:nth-child(4) {
+  animation-delay: 210ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .pipeline-6 > .pipe-node:nth-child(5) {
+  animation-delay: 280ms;
+}
+
+html.tl-motion-on .slide-scene.is-active .pipeline-6 > .pipe-node:nth-child(6) {
+  animation-delay: 350ms;
+}
+
+html.tl-motion-on .slide-scene[data-scene="4"] .s05-db svg > circle {
+  animation: tl-database-pulse 5s ease-in-out infinite;
+}
+
+@keyframes tl-aurora-drift {
+  from {
+    transform: translate3d(var(--tl-pointer-x, 0px), var(--tl-pointer-y, 0px), 0) scale(0.96);
+  }
+  to {
+    transform: translate3d(var(--tl-pointer-x, 0px), var(--tl-pointer-y, 0px), 0) scale(1.05) rotate(3deg);
+  }
+}
+
+@keyframes tl-light-sweep {
+  0%, 62% { transform: translateX(0) rotate(18deg); }
+  100% { transform: translateX(430%) rotate(18deg); }
+}
+
+@keyframes tl-data-drift {
+  0%, 100% { opacity: 0.12; transform: translate3d(0, 0, 0) scale(0.8); }
+  50% { opacity: 0.75; transform: translate3d(18px, -24px, 0) scale(1.2); }
+}
+
+@keyframes tl-soft-reveal {
+  from { opacity: 0.35; filter: blur(4px); }
+  to { opacity: 1; filter: blur(0); }
+}
+
+@keyframes tl-database-pulse {
+  0%, 100% { stroke-opacity: 0.72; }
+  50% { stroke-opacity: 1; }
+}
+
+@media (max-width: 640px) {
+  .tl-motion-dot {
+    display: none;
+  }
+
+  .tl-motion-toggle {
+    min-height: 32px;
+    padding-inline: 10px;
+    font-size: 0.62rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not(.tl-motion-user-override) .tl-ambient-field::before,
+  html:not(.tl-motion-user-override) .tl-ambient-field::after,
+  html:not(.tl-motion-user-override) .tl-motion-dot {
+    animation: none !important;
+  }
+
+  html:not(.tl-motion-user-override).tl-motion-on .slide-scene.is-active .s02-split > .split-card,
+  html:not(.tl-motion-user-override).tl-motion-on .slide-scene.is-active .s03-layers > .tech-layer,
+  html:not(.tl-motion-user-override).tl-motion-on .slide-scene.is-active .pipeline-6 > .pipe-node,
+  html:not(.tl-motion-user-override).tl-motion-on .slide-scene.is-active .shield-grid > .shield-pillar,
+  html:not(.tl-motion-user-override).tl-motion-on .slide-scene.is-active .launch-cards > .env-card,
+  html:not(.tl-motion-user-override).tl-motion-on .slide-scene[data-scene="4"] .s05-db svg > circle {
+    animation: none !important;
+  }
+}

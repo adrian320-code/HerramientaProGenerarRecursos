@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#070b14" />
+    <title>TacnaLaptop · Motion Effects Pack</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, "Segoe UI", sans-serif;
+        background: #070b14;
+        color: #f8fafc;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 10% 12%, rgba(34, 211, 238, 0.1), transparent 34%),
+          radial-gradient(ellipse at 90% 50%, rgba(59, 130, 246, 0.1), transparent 34%),
+          #070b14;
+      }
+
+      a { color: inherit; }
+
+      .page {
+        width: min(1120px, calc(100% - 36px));
+        margin: 0 auto;
+        padding: 28px 0 56px;
+      }
+
+      .masthead, .top-controls, .canvas-top, .canvas-bottom, .actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .masthead {
+        padding-bottom: 18px;
+        border-bottom: 1px solid #1e293b;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        color: #fff;
+        font-size: 0.8rem;
+        font-weight: 850;
+        letter-spacing: 0.13em;
+        text-decoration: none;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        place-items: center;
+        border: 1px solid #22d3ee;
+        border-radius: 10px;
+        color: #22d3ee;
+        background: #10243a;
+        box-shadow: 0 0 18px rgba(34, 211, 238, 0.2);
+      }
+
+      .back-link, .eyebrow, .mono { font-family: "Cascadia Code", Consolas, monospace; }
+
+      .back-link {
+        color: #94a3b8;
+        font-size: 0.72rem;
+        text-decoration: none;
+      }
+
+      .intro {
+        max-width: 760px;
+        padding: 46px 0 26px;
+      }
+
+      .eyebrow {
+        color: #22d3ee;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+      }
+
+      h1 {
+        margin: 12px 0;
+        font-size: clamp(2rem, 5vw, 3.8rem);
+        line-height: 1.02;
+        letter-spacing: -0.055em;
+      }
+
+      h1 span {
+        color: #67e8f9;
+        text-shadow: 0 0 32px rgba(34, 211, 238, 0.22);
+      }
+
+      .intro p, .guide p {
+        color: #a9b7ca;
+        line-height: 1.7;
+      }
+
+      .top-controls {
+        justify-content: flex-end;
+        margin-bottom: 10px;
+      }
+
+      .ctrl-pill, .nav-button, .download-link {
+        min-height: 36px;
+        padding: 0 13px;
+        border: 1px solid #334155;
+        border-radius: 999px;
+        background: #131c31;
+        color: #e2e8f0;
+        font-size: 0.72rem;
+        font-weight: 750;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      .ctrl-pill { display: inline-flex; align-items: center; }
+
+      .visual-canvas {
+        position: relative;
+        display: flex;
+        min-height: 430px;
+        flex-direction: column;
+        justify-content: space-between;
+        overflow: hidden;
+        padding: 20px;
+        border: 1px solid #334155;
+        border-radius: 18px;
+        background-color: #0f172a;
+        background-image:
+          linear-gradient(rgba(51, 65, 85, 0.2) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(51, 65, 85, 0.2) 1px, transparent 1px);
+        background-size: 34px 34px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      }
+
+      .canvas-top, .canvas-bottom {
+        color: #94a3b8;
+        font-family: "Cascadia Code", Consolas, monospace;
+        font-size: 0.64rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .live-beacon {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #6ee7b7;
+      }
+
+      .live-beacon i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 12px #10b981;
+      }
+
+      .canvas-center {
+        display: grid;
+        flex: 1;
+        place-items: center;
+        padding: 18px 0;
+      }
+
+      .slide-scene {
+        display: none;
+        width: min(100%, 790px);
+      }
+
+      .slide-scene.is-active { display: block; }
+
+      .mock-flow, .s02-split {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: center;
+        gap: 18px;
+      }
+
+      .mock-node, .split-card {
+        min-height: 124px;
+        padding: 18px;
+        border: 1px solid #334155;
+        border-radius: 15px;
+        background: rgba(19, 28, 49, 0.92);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2);
+      }
+
+      .mock-node strong, .split-card strong { display: block; margin: 8px 0; }
+      .mock-node small, .split-card small { color: #94a3b8; line-height: 1.5; }
+      .mock-node .mono { color: #22d3ee; font-size: 0.62rem; }
+      .mock-node:last-child { border-color: rgba(16, 185, 129, 0.45); }
+      .split-card:first-child { background: rgba(31, 41, 55, 0.92); }
+      .split-card:last-child { border-color: rgba(34, 211, 238, 0.48); }
+      .split-card .mono { color: #67e8f9; font-size: 0.65rem; }
+
+      .canvas-bottom { justify-content: space-between; }
+
+      .actions {
+        justify-content: center;
+        flex-wrap: wrap;
+        margin: 18px 0 42px;
+      }
+
+      .nav-button:hover, .download-link:hover {
+        border-color: #22d3ee;
+        color: #67e8f9;
+      }
+
+      .guide {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+
+      .guide-card {
+        padding: 20px;
+        border: 1px solid #263449;
+        border-radius: 15px;
+        background: rgba(15, 23, 42, 0.84);
+      }
+
+      .guide-card h2 { margin: 0; font-size: 1rem; }
+
+      pre {
+        overflow-x: auto;
+        padding: 15px;
+        border: 1px solid #263449;
+        border-radius: 10px;
+        background: #070b14;
+        color: #a5f3fc;
+        font: 0.72rem/1.7 "Cascadia Code", Consolas, monospace;
+      }
+
+      .guide-card code {
+        color: #67e8f9;
+        font-family: "Cascadia Code", Consolas, monospace;
+      }
+
+      @media (max-width: 700px) {
+        .guide { grid-template-columns: 1fr; }
+        .visual-canvas { min-height: 490px; padding: 14px; }
+        .mock-flow, .s02-split { grid-template-columns: 1fr; gap: 9px; }
+        .mock-node, .split-card { min-height: 82px; padding: 12px; }
+        .canvas-bottom { font-size: 0.55rem; }
+      }
+    </style>
+    <link rel="stylesheet" href="/tacnalaptop-motion-pack.css" />
+    <script defer src="/tacnalaptop-motion-pack.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="masthead">
+        <a class="brand" href="./tacnalaptop-visual-resources.html">
+          <span class="brand-mark">TL</span>
+          <span>TACNALAPTOP · MOTION KIT</span>
+        </a>
+        <a class="back-link" href="./tacnalaptop-visual-resources.html">Recursos SVG ↗</a>
+      </header>
+
+      <main>
+        <section class="intro">
+          <div class="eyebrow">EFECTOS ADITIVOS · CSS + JAVASCRIPT VANILLA</div>
+          <h1>Una capa de movimiento <span>más cinematográfica.</span></h1>
+          <p>
+            Prueba brillos ambientales lentos, partículas discretas, parallax suave y entradas escalonadas.
+            El pack complementa las animaciones de la presentación TacnaLaptop; no modifica su autoplay ni sus escenas.
+          </p>
+        </section>
+
+        <div class="top-controls" aria-label="Controles de efectos">
+          <button class="ctrl-pill" type="button" id="preview-scene">Cambiar escena</button>
+        </div>
+
+        <section class="visual-canvas" aria-label="Vista previa de efectos de movimiento">
+          <div class="canvas-top">
+            <span>TACNALAPTOP // MOTION PREVIEW</span>
+            <span class="live-beacon"><i></i> AMBIENT LAYER ACTIVE</span>
+          </div>
+
+          <div class="canvas-center">
+            <article class="slide-scene is-active" data-scene="0">
+              <div class="mock-flow">
+                <div class="mock-node">
+                  <span class="mono">01 · CLIENT</span>
+                  <strong>Online storefront</strong>
+                  <small>Product discovery and shopping cart</small>
+                </div>
+                <div class="mock-node">
+                  <span class="mono">02 · PLATFORM</span>
+                  <strong>MVC + REST API</strong>
+                  <small>Controllers, validation and access rules</small>
+                </div>
+                <div class="mock-node">
+                  <span class="mono">03 · DATA</span>
+                  <strong>MySQL / MariaDB</strong>
+                  <small>Catalog, stock and order domains</small>
+                </div>
+              </div>
+            </article>
+
+            <article class="slide-scene" data-scene="1">
+              <div class="s02-split">
+                <div class="split-card">
+                  <span class="mono">BEFORE</span>
+                  <strong>Manual management</strong>
+                  <small>Dispersed catalog, stock and orders</small>
+                </div>
+                <div class="split-card">
+                  <span class="mono">SOLUTION</span>
+                  <strong>Connected commerce</strong>
+                  <small>One platform for customers and admins</small>
+                </div>
+                <div class="split-card">
+                  <span class="mono">INTEGRATION</span>
+                  <strong>JSON endpoints</strong>
+                  <small>API routes for mobile clients</small>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="canvas-bottom">
+            <span id="scene-status">SCENE 01 / 02</span>
+            <span>MOVE POINTER OVER THE STAGE</span>
+          </div>
+        </section>
+
+        <div class="actions">
+          <button class="nav-button" type="button" id="previous-scene">← Escena anterior</button>
+          <button class="nav-button" type="button" id="next-scene">Siguiente escena →</button>
+        </div>
+
+        <section class="guide" aria-label="Descarga e integración">
+          <article class="guide-card">
+            <h2>Descarga los dos recursos</h2>
+            <p>Guarda ambos archivos junto al HTML de la presentación, conservando estos nombres.</p>
+            <div class="actions">
+              <a class="download-link" href="/tacnalaptop-motion-pack.css" download="tacnalaptop-motion-pack.css">Descargar CSS</a>
+              <a class="download-link" href="/tacnalaptop-motion-pack.js" download="tacnalaptop-motion-pack.js">Descargar JavaScript</a>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <h2>Conéctalos a la presentación</h2>
+            <p>Agrega las etiquetas después de los estilos actuales, dentro de <code>&lt;head&gt;</code>. La ruta supone que dejaste los archivos junto al HTML.</p>
+            <pre><code>&lt;link rel="stylesheet" href="./tacnalaptop-motion-pack.css"&gt;
+&lt;script defer src="./tacnalaptop-motion-pack.js"&gt;&lt;/script&gt;</code></pre>
+            <p>El botón <code>Ambient FX</code> aparece en la barra superior. También puedes controlarlo desde JavaScript con <code>TacnaLaptopMotion.enable()</code>, <code>.disable()</code> y <code>.destroy()</code>.</p>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (() => {
+        const scenes = Array.from(document.querySelectorAll(".slide-scene"));
+        const status = document.getElementById("scene-status");
+        let currentScene = 0;
+
+        const showScene = (index) => {
+          currentScene = (index + scenes.length) % scenes.length;
+          scenes.forEach((scene, sceneIndex) => {
+            scene.classList.toggle("is-active", sceneIndex === currentScene);
+          });
+          status.textContent = `SCENE ${String(currentScene + 1).padStart(2, "0")} / ${String(scenes.length).padStart(2, "0")}`;
+        };
+
+        document.getElementById("previous-scene").addEventListener("click", () => showScene(currentScene - 1));
+        document.getElementById("next-scene").addEventListener("click", () => showScene(currentScene + 1));
+        document.getElementById("preview-scene").addEventListener("click", () => showScene(currentScene + 1));
+      })();
+    </script>
+  </body>
+</html>

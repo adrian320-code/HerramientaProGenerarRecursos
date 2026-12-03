@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f3f1ea" />
+    <meta
+      name="description"
+      content="An interactive, presentation-ready story about computer hardware and software."
+    />
+    <title>Hardware &amp; Software · Interactive Story</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, "Segoe UI", Arial, sans-serif;
+        color: #14171c;
+        background: #f3f1ea;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --ink: #14171c;
+        --muted: #73777b;
+        --paper: #f3f1ea;
+        --line: #d7d6cf;
+        --blue: #3569f6;
+        --cyan: #41d7d0;
+        --lime: #d9ff65;
+        --serif: Georgia, "Times New Roman", serif;
+      }
+
+      * { box-sizing: border-box; }
+      body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; }
+      button { color: inherit; font: inherit; }
+      button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+      .page { width: min(1512px, 100%); min-height: 100vh; margin: 0 auto; padding: 0 42px 32px; }
+
+      .topbar {
+        position: relative;
+        z-index: 4;
+        display: flex;
+        min-height: 74px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .wordmark { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+      .mark { display: grid; width: 30px; height: 30px; place-items: center; border: 1.5px solid var(--ink); border-radius: 50%; font-size: .73rem; font-weight: 850; }
+      .wordmark strong { font-size: .68rem; letter-spacing: .16em; }
+      .wordmark small { display: block; margin-top: 3px; color: var(--muted); font-size: .54rem; letter-spacing: .12em; }
+      .top-meta { display: flex; align-items: center; gap: 9px; }
+      .meta-pill { display: inline-flex; min-height: 30px; align-items: center; gap: 7px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; color: #55595f; font-size: .58rem; letter-spacing: .12em; text-transform: uppercase; }
+      .meta-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+      .icon-button { display: inline-grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: transparent; cursor: pointer; }
+      .icon-button[aria-pressed="true"] { border-color: var(--blue); background: #e5ebff; color: var(--blue); }
+      .icon-button svg { width: 15px; height: 15px; }
+
+      .story-progress { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 15px 0 0; }
+      .chapter-tab { position: relative; display: flex; min-width: 0; min-height: 40px; align-items: center; gap: 9px; padding: 0 2px 9px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: #85888a; cursor: pointer; text-align: left; }
+      .chapter-tab[aria-current="step"] { border-bottom: 2px solid var(--ink); color: var(--ink); }
+      .chapter-tab .number { font-size: .57rem; font-weight: 800; letter-spacing: .12em; }
+      .chapter-tab .tab-label { overflow: hidden; font-size: .63rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+      .chapter-meter { position: absolute; right: 0; bottom: -2px; left: 0; height: 2px; overflow: hidden; }
+      .chapter-meter i { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left center; background: var(--blue); }
+      body.is-autoplay .chapter-tab[aria-current="step"] .chapter-meter i { animation: chapter-fill 13s linear both; }
+      @keyframes chapter-fill { to { transform: scaleX(1); } }
+
+      .story-layout { display: grid; min-height: min(690px, calc(100vh - 190px)); grid-template-columns: minmax(265px, .75fr) minmax(0, 1.25fr); gap: clamp(32px, 6vw, 92px); align-items: center; padding: clamp(36px, 6vh, 68px) 0 38px; }
+      .chapter-copy { position: relative; z-index: 2; }
+      .chapter-index { display: flex; align-items: center; gap: 10px; margin-bottom: 19px; color: #777a7b; font-size: .59rem; letter-spacing: .2em; text-transform: uppercase; }
+      .chapter-index::before { width: 25px; height: 1px; background: var(--ink); content: ""; }
+      .chapter-title { max-width: 560px; margin: 0; font-size: clamp(3.2rem, 7vw, 7.1rem); font-weight: 850; letter-spacing: -.085em; line-height: .87; text-transform: uppercase; }
+      .chapter-subtitle { margin: 21px 0 0; color: #50545a; font-family: var(--serif); font-size: clamp(1.05rem, 2vw, 1.48rem); font-style: italic; line-height: 1.42; }
+      .chapter-description { max-width: 440px; margin: 20px 0 0; color: #6d7176; font-size: .88rem; line-height: 1.75; }
+      .chapter-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 29px; }
+      .action-button { display: inline-flex; min-height: 39px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: white; cursor: pointer; font-size: .66rem; font-weight: 700; transition: background .18s, color .18s, transform .18s; }
+      .action-button:hover { transform: translateY(-1px); }
+      .action-button.secondary { background: transparent; color: var(--ink); }
+      .action-button.secondary[aria-pressed="true"] { border-color: var(--blue); background: #e5ebff; color: var(--blue); }
+      .action-button svg { width: 14px; height: 14px; }
+      .keyboard-hint { margin: 16px 0 0; color: #8b8e90; font-size: .58rem; letter-spacing: .08em; }
+      kbd { padding: 2px 5px; border: 1px solid #d2d2cd; border-radius: 4px; background: #eeece5; font: inherit; }
+
+      .visual-stage { position: relative; min-height: clamp(410px, 57vw, 630px); overflow: hidden; border: 1px solid #d9d8d1; border-radius: 7px; background-color: #e9e7df; background-image: linear-gradient(#d7d6cf55 1px, transparent 1px), linear-gradient(90deg, #d7d6cf55 1px, transparent 1px); background-size: 40px 40px; }
+      .visual-stage::before { position: absolute; inset: 12px; border: 1px solid #d4d2cb; content: ""; pointer-events: none; }
+      .stage-topline { position: absolute; top: 26px; right: 29px; left: 29px; z-index: 2; display: flex; justify-content: space-between; color: #73777b; font-size: .55rem; letter-spacing: .18em; text-transform: uppercase; }
+      .scene { position: absolute; inset: 53px 24px 24px; display: none; place-items: center; }
+      .scene.is-active { display: grid; animation: scene-enter .45s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes scene-enter { from { opacity: 0; transform: translateY(9px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+      .scene-caption { position: absolute; right: 27px; bottom: 23px; left: 27px; z-index: 2; display: flex; justify-content: space-between; color: #7a7d80; font-size: .55rem; letter-spacing: .13em; text-transform: uppercase; }
+
+      .computer-scene { position: relative; display: flex; width: min(75%, 500px); height: 330px; align-items: center; justify-content: center; perspective: 900px; }
+      .computer-tower { position: relative; width: 205px; height: 300px; transform: rotateY(-17deg) rotateX(3deg); transform-style: preserve-3d; animation: tower-float 5s ease-in-out infinite; }
+      @keyframes tower-float { 50% { transform: rotateY(-17deg) rotateX(3deg) translateY(-8px); } }
+      .tower-face { position: absolute; inset: 0; overflow: hidden; border: 1px solid #586578; border-radius: 12px 12px 8px 8px; background: linear-gradient(120deg,#1d2735,#0d121b 70%); box-shadow: 23px 24px 38px #20242c42, inset 0 0 0 8px #111824; }
+      .tower-side { position: absolute; top: 6px; right: -39px; width: 40px; height: 288px; transform: skewY(-21deg); transform-origin: left; border: 1px solid #293445; background: linear-gradient(90deg,#121a25,#283344); }
+      .tower-glass { position: absolute; inset: 24px 26px 49px; overflow: hidden; border: 1px solid #687c91; border-radius: 5px; background: linear-gradient(135deg,#26394b,#111b29); box-shadow: inset 0 0 38px #53d6d42a; }
+      .motherboard-mini { position: absolute; inset: 17px 19px; border: 1px solid #477173; background: repeating-linear-gradient(90deg,transparent 0 12px,#64c6bc20 13px 14px),repeating-linear-gradient(0deg,transparent 0 12px,#64c6bc20 13px 14px); }
+      .mini-chip { position: absolute; top: 27px; left: 31px; width: 46px; height: 43px; border: 3px double #78d7ca; background: #14242a; box-shadow: 0 0 23px #4dddd755; }
+      .mini-ram { position: absolute; top: 31px; right: 15px; width: 11px; height: 77px; border: 1px solid #acc753; background: repeating-linear-gradient(0deg,#d9ff65 0 4px,#303c28 4px 8px); }
+      .mini-gpu { position: absolute; right: 15px; bottom: 19px; left: 16px; height: 37px; border: 1px solid #82a2b9; border-radius: 5px; background: linear-gradient(90deg,#334b60,#1a2939); }
+      .mini-gpu::after { position: absolute; top: 7px; right: 12px; width: 22px; height: 22px; border: 1px solid #81d9d3; border-radius: 50%; content: ""; box-shadow: 0 0 12px #69e5db88; }
+      .tower-led { position: absolute; right: 13px; bottom: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+      .tower-vent { position: absolute; bottom: 19px; left: 22px; width: 72px; height: 12px; background: repeating-linear-gradient(90deg,#6a7480 0 2px,transparent 2px 6px); opacity: .7; }
+      .orbit-label { position: absolute; padding: 8px 11px; border: 1px solid #d0cfc7; border-radius: 3px; background: #f4f2ecdd; color: #62676d; font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; }
+      .orbit-label.cpu { top: 47px; left: 4px; }
+      .orbit-label.memory { right: 0; top: 122px; }
+      .orbit-label.storage { bottom: 38px; left: 0; }
+      .orbit-line { position: absolute; width: 82px; height: 1px; background: #8d999c; transform-origin: left; }
+      .orbit-line.one { top: 78px; left: 77px; transform: rotate(20deg); }
+      .orbit-line.two { top: 157px; right: 42px; transform: rotate(180deg); }
+      .orbit-line.three { bottom: 77px; left: 82px; transform: rotate(-20deg); }
+      .flow-particle { position: absolute; z-index: 1; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 11px var(--lime); animation: particle-orbit 4.2s linear infinite; }
+      @keyframes particle-orbit { 0% { top: 20%; left: 24%; } 25% { top: 23%; left: 73%; } 50% { top: 76%; left: 76%; } 75% { top: 73%; left: 21%; } 100% { top: 20%; left: 24%; } }
+
+      .board-wrap { position: relative; width: min(78%, 490px); height: 360px; perspective: 900px; }
+      .motherboard { position: absolute; top: 50%; left: 50%; width: 350px; height: 270px; transform: translate(-50%,-50%) rotateX(56deg) rotateZ(-34deg); transform-style: preserve-3d; border: 2px solid #83908c; border-radius: 12px; background: linear-gradient(135deg,#52665e,#273c36 65%,#1d302d); box-shadow: 18px 26px 0 #17252066,30px 38px 38px #1c292644,inset 0 0 0 10px #30443c; }
+      .board-trace { position: absolute; inset: 24px; opacity: .62; background: repeating-linear-gradient(90deg,transparent 0 20px,#9bb89d55 21px 22px),repeating-linear-gradient(0deg,transparent 0 18px,#9bb89d44 19px 20px); }
+      .hardware-part { position: absolute; z-index: 2; display: grid; place-items: center; border: 1px solid #d8e8d2; background: linear-gradient(145deg,#3b474a,#10191b); color: #eaffd0; cursor: pointer; font-size: .58rem; font-weight: 800; letter-spacing: .08em; box-shadow: 4px 5px 0 #17231e99; transition: box-shadow .18s,filter .18s,transform .18s; }
+      .hardware-part:hover,.hardware-part.is-selected { z-index: 3; filter: brightness(1.25); box-shadow: 0 0 0 2px var(--lime),0 0 24px #d9ff6577; transform: translateZ(8px) scale(1.04); }
+      .hardware-part.cpu { top: 73px; left: 118px; width: 81px; height: 75px; border-radius: 6px; }
+      .hardware-part.ram { top: 46px; right: 36px; width: 23px; height: 105px; background: repeating-linear-gradient(0deg,#c7e26e 0 7px,#334337 7px 12px); }
+      .hardware-part.gpu { bottom: 38px; left: 52px; width: 195px; height: 51px; border-radius: 8px; }
+      .hardware-part.ssd { bottom: 44px; right: 27px; width: 66px; height: 24px; border-radius: 3px; }
+      .hardware-part.io { top: 22px; left: 29px; width: 63px; height: 28px; border-radius: 3px; }
+      .board-screw { position: absolute; z-index: 1; width: 8px; height: 8px; border: 1px solid #c5d0bc; border-radius: 50%; background: #27322d; }
+      .board-screw.a { top: 17px; left: 17px; }.board-screw.b { top: 17px; right: 17px; }.board-screw.c { bottom: 17px; left: 17px; }.board-screw.d { right: 17px; bottom: 17px; }
+      .part-info { position: absolute; right: 21px; bottom: 21px; z-index: 4; width: min(240px,45%); padding: 13px 15px; border: 1px solid #d1d0c7; background: #f5f3ecef; box-shadow: 0 10px 24px #25251e14; }
+      .part-info span { color: #6e7471; font-size: .51rem; letter-spacing: .17em; text-transform: uppercase; }
+      .part-info strong { display: block; margin-top: 5px; font-size: .8rem; }
+      .part-info p { margin: 5px 0 0; color: #777b77; font-size: .63rem; line-height: 1.45; }
+
+      .software-stack { position: relative; width: min(78%, 450px); height: 340px; perspective: 900px; }
+      .software-card { position: absolute; display: flex; width: 72%; min-height: 105px; flex-direction: column; justify-content: center; padding: 18px 20px; border: 1px solid #bdc3cf; background: #f7f6f1; box-shadow: 12px 14px 0 #2028380e,0 20px 35px #252a3010; transform: rotateY(-13deg) rotateX(3deg); }
+      .software-card span { color: #787d84; font-size: .54rem; letter-spacing: .15em; text-transform: uppercase; }
+      .software-card strong { margin-top: 7px; font-size: 1.08rem; letter-spacing: -.035em; }
+      .software-card p { margin: 5px 0 0; color: #777b81; font-size: .63rem; }
+      .software-card.os { top: 19px; left: 4%; z-index: 1; border-left: 4px solid #6f7edb; }
+      .software-card.apps { top: 112px; left: 16%; z-index: 2; border-left: 4px solid #e5a152; }
+      .software-card.user { top: 205px; left: 28%; z-index: 3; border-left: 4px solid #46b7a4; }
+      .software-connector { position: absolute; top: 113px; right: 5%; color: #969ba1; font-family: var(--serif); font-size: 2rem; }
+      .code-chip { position: absolute; right: 1%; bottom: 18px; padding: 7px 9px; border-radius: 4px; background: #202936; color: #d9ff65; font: .56rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; transform: rotate(5deg); }
+
+      .flow-board { width: min(94%, 580px); }
+      .flow-topline { display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; color: #73777b; font-size: .55rem; letter-spacing: .16em; text-transform: uppercase; }
+      .flow-live { display: flex; align-items: center; gap: 7px; }
+      .flow-live i { width: 6px; height: 6px; border-radius: 50%; background: #69b85e; box-shadow: 0 0 9px #69b85e; }
+      .flow-nodes { display: grid; grid-template-columns: repeat(4,1fr); align-items: center; }
+      .flow-node { position: relative; display: grid; min-height: 115px; place-items: center; border: 1px solid #c8c9c4; background: #f7f6f0; transition: border-color .25s,background .25s,box-shadow .25s; }
+      .flow-node+.flow-node { margin-left: 19px; }
+      .flow-node+.flow-node::before { position: absolute; top: 50%; right: 100%; width: 20px; height: 1px; background: #a7aaa6; content: ""; }
+      .flow-node+.flow-node::after { position: absolute; top: calc(50% - 3px); right: calc(100% + 1px); width: 6px; height: 6px; border-radius: 50%; background: var(--blue); content: ""; }
+      .flow-node.is-active { border-color: var(--blue); background: #edf1ff; box-shadow: 0 0 0 3px #3569f61b,0 12px 27px #3569f61c; }
+      .flow-node b { font-size: .76rem; letter-spacing: -.02em; }
+      .flow-node small { margin-top: 7px; color: #767b80; font-size: .53rem; letter-spacing: .12em; text-transform: uppercase; }
+      .flow-icon { display: grid; width: 36px; height: 36px; place-items: center; margin-bottom: 8px; border: 1px solid #b8c2df; border-radius: 50%; color: var(--blue); font-size: .75rem; font-weight: 800; }
+      .bit-stream { display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 11px; margin-top: 28px; border: 1px dashed #c4c6c1; color: #4b5c77; font: .7rem/1 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing: .15em; }
+      .bit-stream span { color: #9da2a4; font-size: .53rem; letter-spacing: .12em; }
+      .flow-action { display: flex; justify-content: center; margin-top: 21px; }
+
+      .system-orbit { position: relative; display: grid; width: 310px; height: 310px; place-items: center; border: 1px solid #c9cac4; border-radius: 50%; }
+      .system-orbit::before,.system-orbit::after { position: absolute; border: 1px solid #c9cac477; border-radius: 50%; content: ""; }
+      .system-orbit::before { inset: 35px -22px; transform: rotate(-32deg); }
+      .system-orbit::after { inset: -18px 48px; transform: rotate(51deg); }
+      .orbit-core { display: grid; width: 116px; height: 116px; place-items: center; border: 1px solid #96a4be; border-radius: 50%; background: radial-gradient(circle at 35% 27%,#fdfcf8,#dce1ec); box-shadow: 0 0 0 14px #f0eee8,0 0 42px #3569f633; color: var(--blue); font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-align: center; }
+      .orbit-node { position: absolute; z-index: 1; display: grid; width: 78px; height: 78px; place-items: center; border: 1px solid #c4c6c1; border-radius: 50%; background: #f5f3ed; color: #505761; font-size: .57rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; box-shadow: 0 8px 19px #30352d12; }
+      .orbit-node.hardware { top: 14px; left: 7px; border-color: #a8c77d; }
+      .orbit-node.software { right: -5px; bottom: 21px; border-color: #a9b8ec; }
+      .orbit-node.user { bottom: 8px; left: 5px; border-color: #e9bb83; }
+      .orbit-dot { position: absolute; z-index: 2; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 12px #3569f677; animation: orbit-pulse 1.8s ease-in-out infinite alternate; }
+      .orbit-dot.one { top: 18%; left: 26%; }.orbit-dot.two { right: 12%; bottom: 31%; animation-delay: .6s; }.orbit-dot.three { bottom: 17%; left: 36%; animation-delay: 1.1s; }
+      @keyframes orbit-pulse { to { transform: scale(1.8); opacity: .45; } }
+
+      .footer { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-top: 17px; border-top: 1px solid var(--line); color: #85888a; font-size: .55rem; letter-spacing: .1em; text-transform: uppercase; }
+      .teleprompter { position: fixed; right: 0; bottom: 0; z-index: 8; width: min(470px,100%); max-height: 58vh; overflow-y: auto; padding: 23px 27px 27px; border: 1px solid #c8c8c0; border-right: 0; border-bottom: 0; background: #faf9f4f5; box-shadow: 0 0 55px #24262020; }
+      .teleprompter[hidden] { display: none; }
+      .teleprompter-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .teleprompter-head p { margin: 0; color: #777b80; font-size: .55rem; letter-spacing: .18em; text-transform: uppercase; }
+      .close-notes { display: grid; width: 29px; height: 29px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: transparent; cursor: pointer; }
+      .teleprompter h2 { margin: 17px 0 9px; font-size: 1.2rem; }
+      .teleprompter-script { margin: 0; color: #595e64; font-family: var(--serif); font-size: 1.02rem; line-height: 1.75; }
+      .live-note { margin-top: 14px; color: #96999a; font-size: .55rem; letter-spacing: .13em; text-transform: uppercase; }
+
+      @media(max-width:900px) {
+        .page { padding-right: 25px; padding-left: 25px; }
+        .story-layout { grid-template-columns: minmax(235px,.75fr) minmax(0,1.25fr); gap: 26px; }
+        .chapter-title { font-size: clamp(3rem,8vw,5.6rem); }
+        .visual-stage { min-height: 490px; }
+        .computer-scene { transform: scale(.88); }
+        .motherboard { transform: translate(-50%,-50%) rotateX(56deg) rotateZ(-34deg) scale(.88); }
+      }
+      @media(max-width:680px) {
+        .page { padding: 0 16px 20px; }
+        .topbar { min-height: 66px; }
+        .top-meta .meta-pill:first-child { display: none; }
+        .story-progress { grid-template-columns: repeat(5, 68px); gap: 7px; overflow-x: auto; scrollbar-width: none; }
+        .story-progress::-webkit-scrollbar { display: none; }
+        .chapter-tab { gap: 5px; }
+        .chapter-tab .tab-label { font-size: .55rem; }
+        .story-layout { min-height: 0; grid-template-columns: 1fr; gap: 28px; padding-top: 36px; }
+        .chapter-title { font-size: clamp(3.4rem,16vw,5.7rem); }
+        .chapter-description { margin-top: 14px; }
+        .chapter-controls { margin-top: 19px; }
+        .visual-stage { min-height: 440px; }
+        .scene { inset: 49px 12px 18px; }
+        .stage-topline { top: 22px; right: 20px; left: 20px; font-size: .49rem; }
+        .scene-caption { right: 20px; bottom: 18px; left: 20px; font-size: .48rem; }
+        .computer-scene { width: 100%; transform: scale(.8); }
+        .board-wrap { width: 100%; transform: scale(.82); }
+        .motherboard { transform: translate(-50%,-50%) rotateX(56deg) rotateZ(-34deg) scale(.84); }
+        .part-info { right: 12px; bottom: 18px; width: min(220px,54%); padding: 10px; }
+        .software-stack { width: 100%; transform: scale(.86); }
+        .flow-board { width: 100%; }
+        .flow-node { min-height: 93px; }
+        .flow-node+.flow-node { margin-left: 10px; }
+        .flow-node+.flow-node::before { width: 11px; }
+        .flow-node+.flow-node::after { right: calc(100% - 1px); }
+        .flow-node b { font-size: .61rem; }
+        .flow-node small { font-size: .45rem; }
+        .flow-icon { width: 29px; height: 29px; }
+        .system-orbit { transform: scale(.82); }
+        .footer { font-size: .48rem; }
+      }
+      @media(max-width:400px) {
+        .meta-pill { padding: 0 8px; font-size: .5rem; }
+        .icon-button { width: 31px; height: 31px; }
+        .visual-stage { min-height: 405px; }
+        .flow-node { min-height: 84px; }
+        .flow-node small { letter-spacing: .04em; }
+        .bit-stream { gap: 6px; font-size: .6rem; }
+      }
+      @media(prefers-reduced-motion:reduce) {
+        *,*::before,*::after { scroll-behavior: auto!important; animation-duration: .01ms!important; animation-iteration-count: 1!important; transition-duration: .01ms!important; }
+      }
+    </style>
+  </head>
+  <body data-chapter="0">
+    <div class="page">
+      <header class="topbar">
+        <a class="wordmark" href="/" aria-label="Return to Visual Lab">
+          <span class="mark">H</span>
+          <span><strong>HARDWARE × SOFTWARE</strong><small>AN INTERACTIVE FIELD GUIDE</small></span>
+        </a>
+        <div class="top-meta">
+          <span class="meta-pill"><i></i> GENIALLY-READY STORY</span>
+          <button class="icon-button" type="button" data-sound aria-label="Turn sound effects on" aria-pressed="false" title="Sound effects">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8H3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M13 7a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <button class="icon-button" type="button" data-notes aria-label="Open speaker notes" aria-pressed="false" title="Speaker notes">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 3.8h12v12.4H4zM7 7h6M7 10h6M7 13h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <nav class="story-progress" aria-label="Story chapters">
+        <button class="chapter-tab" type="button" data-chapter="0" aria-current="step"><span class="number">01</span><span class="tab-label">The Machine</span><span class="chapter-meter"><i></i></span></button>
+        <button class="chapter-tab" type="button" data-chapter="1"><span class="number">02</span><span class="tab-label">Hardware</span><span class="chapter-meter"><i></i></span></button>
+        <button class="chapter-tab" type="button" data-chapter="2"><span class="number">03</span><span class="tab-label">Software</span><span class="chapter-meter"><i></i></span></button>
+        <button class="chapter-tab" type="button" data-chapter="3"><span class="number">04</span><span class="tab-label">Data Flow</span><span class="chapter-meter"><i></i></span></button>
+        <button class="chapter-tab" type="button" data-chapter="4"><span class="number">05</span><span class="tab-label">One System</span><span class="chapter-meter"><i></i></span></button>
+      </nav>
+
+      <main class="story-layout">
+        <section class="chapter-copy" aria-live="polite">
+          <div class="chapter-index" data-chapter-index>CHAPTER 01 / 05 · THE BIG IDEA</div>
+          <h1 class="chapter-title" data-title>HARDWARE</h1>
+          <p class="chapter-subtitle" data-subtitle>The physical world behind every digital moment.</p>
+          <p class="chapter-description" data-description>A computer is a partnership: hardware gives software a place to live, and software gives hardware a reason to act.</p>
+          <div class="chapter-controls">
+            <button class="action-button" type="button" data-next>
+              <span data-next-label>Explore the parts</span>
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="action-button secondary" type="button" data-autoplay aria-pressed="false">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 4 9 6-9 6V4Z" fill="currentColor"/></svg>
+              <span data-autoplay-label>Auto-flow</span>
+            </button>
+          </div>
+          <p class="keyboard-hint">MOVE THROUGH THE STORY WITH <kbd>←</kbd> <kbd>→</kbd> OR SELECT A CHAPTER</p>
+        </section>
+
+        <section class="visual-stage" aria-label="Interactive computer story">
+          <div class="stage-topline"><span data-stage-label>SYS.ARCH // 01 / 05</span><span data-stage-kicker>THE PHYSICAL + DIGITAL</span></div>
+
+          <article class="scene is-active" data-visual="machine" aria-hidden="false">
+            <div class="computer-scene" aria-label="A stylized desktop computer with glowing internal components">
+              <span class="orbit-label cpu">Compute</span><span class="orbit-line one"></span>
+              <span class="orbit-label memory">Memory</span><span class="orbit-line two"></span>
+              <span class="orbit-label storage">Storage</span><span class="orbit-line three"></span>
+              <span class="flow-particle"></span>
+              <div class="computer-tower">
+                <div class="tower-side"></div>
+                <div class="tower-face">
+                  <div class="tower-glass">
+                    <div class="motherboard-mini"><span class="mini-chip"></span><span class="mini-ram"></span><span class="mini-gpu"></span></div>
+                  </div>
+                  <span class="tower-vent"></span><span class="tower-led"></span>
+                </div>
+              </div>
+            </div>
+            <div class="scene-caption"><span>A system is more than its parts</span><span>01 — 05</span></div>
+          </article>
+
+          <article class="scene" data-visual="hardware" aria-hidden="true">
+            <div class="board-wrap" aria-label="Interactive motherboard diagram">
+              <div class="motherboard">
+                <div class="board-trace"></div>
+                <span class="board-screw a"></span><span class="board-screw b"></span><span class="board-screw c"></span><span class="board-screw d"></span>
+                <button class="hardware-part io" type="button" data-part="io" aria-label="Input and output ports">I/O</button>
+                <button class="hardware-part cpu is-selected" type="button" data-part="cpu" aria-label="Central processing unit">CPU</button>
+                <button class="hardware-part ram" type="button" data-part="ram" aria-label="Random access memory"></button>
+                <button class="hardware-part gpu" type="button" data-part="gpu" aria-label="Graphics processing unit">GPU</button>
+                <button class="hardware-part ssd" type="button" data-part="ssd" aria-label="Solid state drive">SSD</button>
+              </div>
+            </div>
+            <aside class="part-info" aria-live="polite">
+              <span data-part-category>Processing</span>
+              <strong data-part-name>CPU · The decision-maker</strong>
+              <p data-part-description>The Central Processing Unit executes instructions and coordinates the work of other components.</p>
+            </aside>
+            <div class="scene-caption"><span>Tap a component to inspect it</span><span>HARDWARE / 01</span></div>
+          </article>
+
+          <article class="scene" data-visual="software" aria-hidden="true">
+            <div class="software-stack" aria-label="Software layers from operating system to user interface">
+              <span class="software-connector" aria-hidden="true">↘</span>
+              <div class="software-card os"><span>Layer 01 · System software</span><strong>Operating system</strong><p>Manages resources and connects software to hardware.</p></div>
+              <div class="software-card apps"><span>Layer 02 · Applications</span><strong>Creative tools</strong><p>Browsers, editors, games, and the tools we choose.</p></div>
+              <div class="software-card user"><span>Layer 03 · Experience</span><strong>Your interface</strong><p>The buttons, windows, and actions you can see.</p></div>
+              <div class="code-chip">if (input) { respond(); }</div>
+            </div>
+            <div class="scene-caption"><span>Instructions turn capability into action</span><span>SOFTWARE / 02</span></div>
+          </article>
+
+          <article class="scene" data-visual="flow" aria-hidden="true">
+            <div class="flow-board">
+              <div class="flow-topline"><span>Live data path</span><span class="flow-live"><i></i><span data-flow-status>SIMULATION READY</span></span></div>
+              <div class="flow-nodes" aria-label="Data flow from input through processing and memory to output">
+                <div class="flow-node" data-flow-node="0"><div><span class="flow-icon">IN</span><b>Input</b><small>Keyboard</small></div></div>
+                <div class="flow-node" data-flow-node="1"><div><span class="flow-icon">CPU</span><b>Process</b><small>Instructions</small></div></div>
+                <div class="flow-node" data-flow-node="2"><div><span class="flow-icon">RAM</span><b>Memory</b><small>Working data</small></div></div>
+                <div class="flow-node" data-flow-node="3"><div><span class="flow-icon">OUT</span><b>Output</b><small>Screen</small></div></div>
+              </div>
+              <div class="bit-stream" aria-live="polite"><span>DATA PACKET</span><b data-bit-stream>0101 1010 0011</b><span data-packet-label>READY</span></div>
+              <div class="flow-action"><button class="action-button" type="button" data-flow-toggle aria-pressed="false"><span data-flow-button>Run the simulation</span></button></div>
+            </div>
+            <div class="scene-caption"><span>Input → processing → memory → output</span><span>DATA / 03</span></div>
+          </article>
+
+          <article class="scene" data-visual="system" aria-hidden="true">
+            <div class="system-orbit" aria-label="Hardware, software, and people connected as one system">
+              <span class="orbit-core">ONE<br />COMPUTER</span>
+              <span class="orbit-node hardware">Hardware</span>
+              <span class="orbit-node software">Software</span>
+              <span class="orbit-node user">People</span>
+              <i class="orbit-dot one"></i><i class="orbit-dot two"></i><i class="orbit-dot three"></i>
+            </div>
+            <div class="scene-caption"><span>Capability + instructions + purpose</span><span>THE TAKEAWAY / 04</span></div>
+          </article>
+        </section>
+      </main>
+
+      <footer class="footer"><span>HARDWARE &amp; SOFTWARE · HOW COMPUTERS THINK &amp; ACT</span><span>USE <kbd>→</kbd> TO CONTINUE</span></footer>
+    </div>
+
+    <aside class="teleprompter" data-teleprompter hidden aria-labelledby="notes-title">
+      <div class="teleprompter-head"><p>Presenter view · speaker script</p><button class="close-notes" type="button" data-close-notes aria-label="Close speaker notes">×</button></div>
+      <h2 id="notes-title" data-note-title>The big idea</h2>
+      <p class="teleprompter-script" data-speaker-notes></p>
+      <p class="live-note">Notes follow the active chapter</p>
+    </aside>
+
+    <script>
+      (() => {
+        const chapters = [
+          {
+            title: "HARDWARE",
+            subtitle: "The physical world behind every digital moment.",
+            description: "A computer is a partnership: hardware gives software a place to live, and software gives hardware a reason to act.",
+            label: "THE BIG IDEA",
+            visual: "machine",
+            next: "Explore the parts",
+            notesTitle: "The big idea",
+            notes: "Think about the last time you used a computer. You touched a screen, pressed a key, or heard a sound. Those experiences were possible because two things worked together: hardware and software. Hardware is the physical equipment. Software is the set of instructions that tells that equipment what to do. In this story, we will follow a simple question: how does a computer turn an idea into an action?"
+          },
+          {
+            title: "HARDWARE",
+            subtitle: "The parts you can touch — and the work each one does.",
+            description: "Explore the motherboard. Select a component to see how it contributes to the computer.",
+            label: "THE PHYSICAL LAYER",
+            visual: "hardware",
+            next: "Meet the software",
+            notesTitle: "The physical layer",
+            notes: "Hardware is the physical side of a computer. The CPU, or Central Processing Unit, executes instructions. RAM is fast, temporary working memory. Storage keeps files even when the computer is off. A graphics processor handles visual work, and input and output ports connect the system to people and other devices. No single part does everything. The components pass information between one another."
+          },
+          {
+            title: "SOFTWARE",
+            subtitle: "Instructions that turn electronic parts into useful tools.",
+            description: "Software is layered: the operating system manages the machine, applications solve tasks, and interfaces help people interact.",
+            label: "THE INSTRUCTION LAYER",
+            visual: "software",
+            next: "Trace the data",
+            notesTitle: "The instruction layer",
+            notes: "Software is a collection of instructions and data. The operating system manages hardware resources and provides common services. Applications use those services to help us write, communicate, create, or play. The interface is the part we interact with: a menu, a window, or a button. Software does not replace hardware. It organizes the hardware's capabilities into actions that people can use."
+          },
+          {
+            title: "DATA FLOW",
+            subtitle: "A request enters. The system processes it. A response comes back.",
+            description: "Follow a keystroke as it travels through input, processing, memory, and output.",
+            label: "THE WORKFLOW",
+            visual: "flow",
+            next: "See the whole system",
+            notesTitle: "Follow the data",
+            notes: "Let's trace one simple action: typing a letter. The keyboard sends an input signal. The operating system and application interpret it, while the CPU executes the needed instructions. Data may be held briefly in RAM as the system works. Then the display turns the result into pixels we can see. Real computers move many signals at once, but this path helps us understand the partnership."
+          },
+          {
+            title: "ONE SYSTEM",
+            subtitle: "Hardware provides capability. Software provides instructions. People provide purpose.",
+            description: "A computer becomes useful when all three connect. That is how machines help us think, make, communicate, and act.",
+            label: "THE TAKEAWAY",
+            visual: "system",
+            next: "Replay the story",
+            notesTitle: "Bring it together",
+            notes: "Hardware and software are not competing ideas; they are two halves of one system. Hardware provides the physical capability. Software gives that capability instructions. People choose a purpose and provide input. Together, they turn electricity and silicon into tools we can use every day. When you use a computer next, try to spot the hardware, the software, and the human choice connecting them."
+          }
+        ];
+
+        const partDetails = {
+          cpu: {
+            category: "Processing",
+            name: "CPU · The decision-maker",
+            description: "The Central Processing Unit executes instructions and coordinates the work of other components."
+          },
+          ram: {
+            category: "Short-term memory",
+            name: "RAM · The active workspace",
+            description: "Random Access Memory holds the data and instructions the computer is using right now."
+          },
+          gpu: {
+            category: "Visual processing",
+            name: "GPU · The image builder",
+            description: "A Graphics Processing Unit handles many visual calculations to create images, animation, and video."
+          },
+          ssd: {
+            category: "Long-term storage",
+            name: "SSD · The file library",
+            description: "A Solid State Drive keeps programs and files even after the computer is powered down."
+          },
+          io: {
+            category: "Communication",
+            name: "I/O · The connection points",
+            description: "Input and output ports connect the computer to keyboards, displays, networks, and other devices."
+          }
+        };
+
+        const tabs = Array.from(document.querySelectorAll("[data-chapter].chapter-tab"));
+        const scenes = Array.from(document.querySelectorAll(".scene"));
+        const title = document.querySelector("[data-title]");
+        const subtitle = document.querySelector("[data-subtitle]");
+        const description = document.querySelector("[data-description]");
+        const chapterIndex = document.querySelector("[data-chapter-index]");
+        const stageLabel = document.querySelector("[data-stage-label]");
+        const stageKicker = document.querySelector("[data-stage-kicker]");
+        const nextLabel = document.querySelector("[data-next-label]");
+        const nextButton = document.querySelector("[data-next]");
+        const autoplayButton = document.querySelector("[data-autoplay]");
+        const autoplayLabel = document.querySelector("[data-autoplay-label]");
+        const soundButton = document.querySelector("[data-sound]");
+        const notesButton = document.querySelector("[data-notes]");
+        const teleprompter = document.querySelector("[data-teleprompter]");
+        const noteTitle = document.querySelector("[data-note-title]");
+        const speakerNotes = document.querySelector("[data-speaker-notes]");
+        const partButtons = Array.from(document.querySelectorAll("[data-part]"));
+        const partCategory = document.querySelector("[data-part-category]");
+        const partName = document.querySelector("[data-part-name]");
+        const partDescription = document.querySelector("[data-part-description]");
+        const flowNodes = Array.from(document.querySelectorAll("[data-flow-node]"));
+        const flowStatus = document.querySelector("[data-flow-status]");
+        const bitStream = document.querySelector("[data-bit-stream]");
+        const packetLabel = document.querySelector("[data-packet-label]");
+        const flowToggle = document.querySelector("[data-flow-toggle]");
+        const flowButton = document.querySelector("[data-flow-button]");
+        let currentChapter = 0;
+        let autoplayTimer = 0;
+        let flowTimer = 0;
+        let flowStep = -1;
+        let flowRunning = false;
+        let autoplay = false;
+        let audioEnabled = false;
+        let audioContext = null;
+
+        function playTone(frequency, duration = 0.075) {
+          if (!audioEnabled) return;
+          const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextConstructor) return;
+          audioContext ||= new AudioContextConstructor();
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          oscillator.type = "sine";
+          oscillator.frequency.value = frequency;
+          gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.035, audioContext.currentTime + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+          oscillator.connect(gain);
+          gain.connect(audioContext.destination);
+          oscillator.start();
+          oscillator.stop(audioContext.currentTime + duration);
+        }
+
+        function setFlowRunning(nextState) {
+          flowRunning = nextState;
+          window.clearInterval(flowTimer);
+          flowToggle.setAttribute("aria-pressed", String(flowRunning));
+          flowButton.textContent = flowRunning ? "Pause the simulation" : "Run the simulation";
+          flowStatus.textContent = flowRunning ? "DATA IN MOTION" : "SIMULATION PAUSED";
+          if (flowRunning) {
+            flowTimer = window.setInterval(() => {
+              flowStep = (flowStep + 1) % flowNodes.length;
+              for (let index = 0; index < flowNodes.length; index += 1) {
+                flowNodes[index].classList.toggle("is-active", index === flowStep);
+              }
+              const bits = Math.floor(Math.random() * 65536).toString(2).padStart(16, "0");
+              bitStream.textContent = `${bits.slice(0, 4)} ${bits.slice(4, 8)} ${bits.slice(8, 12)} ${bits.slice(12)}`;
+              packetLabel.textContent = ["KEY PRESSED", "INSTRUCTION", "WORKING SET", "PIXELS"][flowStep];
+              playTone([392, 523, 659, 784][flowStep], 0.06);
+            }, 720);
+          } else {
+            for (const node of flowNodes) node.classList.remove("is-active");
+            packetLabel.textContent = "READY";
+          }
+        }
+
+        function setChapter(index, playSound = true) {
+          currentChapter = (index + chapters.length) % chapters.length;
+          const chapter = chapters[currentChapter];
+          document.body.dataset.chapter = String(currentChapter);
+          title.textContent = chapter.title;
+          subtitle.textContent = chapter.subtitle;
+          description.textContent = chapter.description;
+          chapterIndex.textContent = `CHAPTER ${String(currentChapter + 1).padStart(2, "0")} / 05 · ${chapter.label}`;
+          stageLabel.textContent = `SYS.ARCH // ${String(currentChapter + 1).padStart(2, "0")} / 05`;
+          stageKicker.textContent = currentChapter === 0
+            ? "THE PHYSICAL + DIGITAL"
+            : chapter.label;
+          nextLabel.textContent = chapter.next;
+          noteTitle.textContent = chapter.notesTitle;
+          speakerNotes.textContent = chapter.notes;
+          for (let index = 0; index < tabs.length; index += 1) {
+            tabs[index].toggleAttribute("aria-current", index === currentChapter);
+            if (index === currentChapter) tabs[index].setAttribute("aria-current", "step");
+            scenes[index].classList.toggle("is-active", index === currentChapter);
+            scenes[index].setAttribute("aria-hidden", String(index !== currentChapter));
+          }
+          if (autoplay) {
+            document.body.classList.remove("is-autoplay");
+            void document.body.offsetWidth;
+            document.body.classList.add("is-autoplay");
+          }
+          if (currentChapter !== 3 && flowRunning) setFlowRunning(false);
+          if (currentChapter === 3 && flowRunning) setFlowRunning(true);
+          if (playSound) playTone(currentChapter === 4 ? 659 : 440);
+        }
+
+        for (const tab of tabs) {
+          tab.addEventListener("click", () => {
+            setChapter(Number(tab.dataset.chapter));
+          });
+        }
+        nextButton.addEventListener("click", () => {
+          setChapter(currentChapter === chapters.length - 1 ? 0 : currentChapter + 1);
+        });
+        autoplayButton.addEventListener("click", () => {
+          autoplay = !autoplay;
+          autoplayButton.setAttribute("aria-pressed", String(autoplay));
+          autoplayLabel.textContent = autoplay ? "Pause auto-flow" : "Auto-flow";
+          document.body.classList.toggle("is-autoplay", autoplay);
+          window.clearInterval(autoplayTimer);
+          if (autoplay) {
+            autoplayTimer = window.setInterval(() => setChapter(currentChapter + 1), 13000);
+          }
+          playTone(autoplay ? 587 : 330);
+        });
+        soundButton.addEventListener("click", () => {
+          audioEnabled = !audioEnabled;
+          soundButton.setAttribute("aria-pressed", String(audioEnabled));
+          soundButton.setAttribute("aria-label", audioEnabled ? "Turn sound effects off" : "Turn sound effects on");
+          if (audioEnabled) playTone(659);
+        });
+        const setNotesVisible = (visible) => {
+          teleprompter.hidden = !visible;
+          notesButton.setAttribute("aria-pressed", String(visible));
+          if (visible) teleprompter.scrollTop = 0;
+        };
+        notesButton.addEventListener("click", () => setNotesVisible(teleprompter.hidden));
+        document.querySelector("[data-close-notes]").addEventListener("click", () => setNotesVisible(false));
+
+        for (const button of partButtons) {
+          button.addEventListener("click", () => {
+            const part = partDetails[button.dataset.part];
+            if (!part) return;
+            for (const item of partButtons) item.classList.toggle("is-selected", item === button);
+            partCategory.textContent = part.category;
+            partName.textContent = part.name;
+            partDescription.textContent = part.description;
+            playTone(523);
+          });
+        }
+        flowToggle.addEventListener("click", () => setFlowRunning(!flowRunning));
+
+        window.addEventListener("keydown", (event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement) return;
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            setChapter(currentChapter + 1);
+          } else if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            setChapter(currentChapter - 1);
+          } else if (event.key === "Escape") {
+            setNotesVisible(false);
+          }
+        });
+
+        window.addEventListener("pagehide", () => {
+          window.clearInterval(autoplayTimer);
+          window.clearInterval(flowTimer);
+          if (audioContext) void audioContext.close();
+        }, { once: true });
+
+        setChapter(0, false);
+      })();
+    </script>
+  </body>
+</html>

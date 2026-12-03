@@ -18,7 +18,11 @@ export default defineConfig({
       },
       input: {
         main: resolve(playgroundRoot, "index.html"),
-        showcaseDemo: resolve(playgroundRoot, "showcase-demo.html")
+        showcaseDemo: resolve(playgroundRoot, "showcase-demo.html"),
+        hardwareSoftwareResource: resolve(playgroundRoot, "hardware-software-resource.html"),
+        earthOdyssey: resolve(playgroundRoot, "earth-odyssey.html"),
+        tacnaLaptopVisualResources: resolve(playgroundRoot, "tacnalaptop-visual-resources.html"),
+        tacnaLaptopMotionEffects: resolve(playgroundRoot, "tacnalaptop-motion-effects.html")
       }
     }
   }

@@ -22,6 +22,7 @@ type PlaygroundTab = "studio" | "camera" | "liquid";
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Playground root element was not found.");
 const integratedDemoPath = app.dataset.integratedDemo ?? "/showcase-demo.html";
+const hardwareResourcePath = app.dataset.hardwareResource ?? "/hardware-software-resource.html";
 
 app.innerHTML = `
   <main class="playground">
@@ -36,6 +37,7 @@ app.innerHTML = `
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="liquid">Liquid Loaders UI</button>
       </nav>
       <a class="button button-demo" href="${integratedDemoPath}">Ver Demo Integrada (3 Efectos)</a>
+      <a class="button button-demo" href="${hardwareResourcePath}">Hardware &amp; Software Story</a>
       <span class="online-status"><i></i> LOCAL</span>
     </header>
     <section id="module-panel" class="module-panel" role="tabpanel"></section>

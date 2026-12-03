@@ -30,7 +30,7 @@ El servidor usa transporte stdio; no imprime logs informativos en stdout para no
 - `src/modules/scroll-camera-rig`: interpola posición y orientación de cámara según progreso normalizado, incluye presets con producto o globo/capas de nubes, y ofrece enlace a scroll DOM.
 - `src/modules/liquid-loaders-ui`: genera una plantilla HTML autocontenida con ondas SVG que cubren la pantalla y drenan para navegador o WebView móvil; `origin: "icon-seed"` inicia la transición desde el isotipo central.
 - `src/mcp/server.ts`: expone las tres operaciones como herramientas MCP.
-- `playground/`: previsualización Vite de los tres módulos; la página `/showcase-demo.html` enlaza la entrada líquida, el estudio multiproducto y la escena de cámara orbital.
+- `playground/`: previsualización Vite de los tres módulos; `/showcase-demo.html` conecta sus efectos, `/hardware-software-resource.html` es un recurso interactivo autónomo en inglés, `/tacnalaptop-visual-resources.html` ofrece diagramas SVG y `/tacnalaptop-motion-effects.html` previsualiza un pack CSS/JS de movimiento para la exposición TacnaLaptop.
 
 Los generadores aceptan `target: "web" | "mobile"` y ofrecen opciones tipadas para colores, iluminación, velocidad y presets. Para un entorno móvil se recomienda servir la salida del loader dentro de WebView; la exportación Lottie queda fuera de esta primera implementación.
 

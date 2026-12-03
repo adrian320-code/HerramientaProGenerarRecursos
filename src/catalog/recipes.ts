@@ -85,16 +85,24 @@ const hardwareShowcaseOptions: Omit<ProductShowcaseOptions, "target"> = {
 
 const earthActs: NonNullable<ScrollCameraRigOptions["acts"]> = [
   {
-    id: "above-the-ridge",
-    range: [0, 0.22],
+    id: "night-ridge",
+    range: [0, 0.16],
     cameraPosition: [0, 0.35, 2.8],
     lookAt: [0, -0.85, 0],
-    fogColor: "#172230",
+    fogColor: "#111a24",
     fogDensity: 0.045
   },
   {
-    id: "through-the-clouds",
-    range: [0.22, 0.5],
+    id: "cargo-crossing",
+    range: [0.16, 0.34],
+    cameraPosition: [0.8, 1.35, 4.2],
+    lookAt: [0, -0.92, -0.25],
+    fogColor: "#294253",
+    fogDensity: 0.03
+  },
+  {
+    id: "cloudline",
+    range: [0.34, 0.52],
     cameraPosition: [2.5, 2.5, 4.5],
     lookAt: [0, -0.35, 0],
     fogColor: "#617b8d",
@@ -102,19 +110,19 @@ const earthActs: NonNullable<ScrollCameraRigOptions["acts"]> = [
   },
   {
     id: "earth-reveal",
-    range: [0.5, 0.78],
+    range: [0.52, 0.79],
     cameraPosition: [-3.2, 5.7, 9],
     lookAt: [-0.4, 0.25, 0],
     fogColor: "#173149",
     fogDensity: 0.012
   },
   {
-    id: "orbital-atlas",
-    range: [0.78, 1],
-    cameraPosition: [0, 3.2, 18],
-    lookAt: [0, 0, 0],
-    fogColor: "#08131f",
-    fogDensity: 0.004
+    id: "forest-canopy",
+    range: [0.79, 1],
+    cameraPosition: [0, 2.6, 8.2],
+    lookAt: [0, 0.25, -2.5],
+    fogColor: "#203a31",
+    fogDensity: 0.025
   }
 ];
 
@@ -172,7 +180,7 @@ export const VISUAL_RECIPES: readonly VisualRecipe[] = [
   {
     id: "earth-odyssey-scrollytelling",
     title: "Earth Odyssey Scrollytelling",
-    description: "Recorrido de montaña a nubes y órbita con globo, pines geográficos y atmósfera por actos.",
+    description: "Recorrido de cresta nocturna y barco carguero a través de nubes, globo y dosel forestal con pines geográficos.",
     compatibleTargets: ["web", "mobile"],
     shaderPreset: { godRays: true, volumetricFog: true },
     drawCallBudget: { web: 48, mobile: 36 },

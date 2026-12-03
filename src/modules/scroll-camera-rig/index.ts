@@ -1,29 +1,36 @@
 import {
+  AdditiveBlending,
   AmbientLight,
   BufferGeometry,
   BoxGeometry,
   CatmullRomCurve3,
   Color,
   ConeGeometry,
+  CylinderGeometry,
+  DataTexture,
   DoubleSide,
   Float32BufferAttribute,
   FogExp2,
   Group,
-  LineBasicMaterial,
-  LineSegments,
+  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
+  PlaneGeometry,
   PerspectiveCamera,
   PointLight,
+  RGBAFormat,
+  RepeatWrapping,
   Scene,
   Shape,
   ShapeGeometry,
+  ShaderMaterial,
   SphereGeometry,
+  SRGBColorSpace,
   Vector3,
-  WireframeGeometry
 } from "three";
+import Lenis, { type LenisOptions } from "lenis";
 import { damp, disposeSceneResources } from "../../core/runtime.js";
 import type { RenderTarget } from "../../core/runtime.js";
 import { createGodRaysRig, createVolumetricFogLayer } from "../atmosphere-shaders/index.js";
@@ -254,47 +261,323 @@ function copyCameraActs(
   return copied;
 }
 
-function addTerrain(world: Group, target: RenderTarget): void {
-  const terrain = new Group();
-  terrain.name = "low-poly-terrain";
-
-  const rockMaterial = new MeshStandardMaterial({
-    color: "#18232e",
-    emissive: "#101820",
-    emissiveIntensity: 0.3,
-    roughness: 0.96,
-    flatShading: true
-  });
-  const base = new Mesh(new BoxGeometry(8, 0.4, 8), rockMaterial);
-  base.position.y = -1.58;
-  terrain.add(base);
-
-  const mountainGeometry = new ConeGeometry(1, 1, target === "mobile" ? 5 : 6, 1);
-  const mountainSeeds: ReadonlyArray<readonly [number, number, number, number]> = [
-    [-1.6, -1.6, 1.25, 1.7],
-    [0, -2.1, 1.5, 2.3],
-    [1.8, -1.5, 1.15, 1.5],
-    [-2.5, 0.1, 0.9, 1.3],
-    [2.4, 0.2, 1.1, 1.6],
-    [-0.9, 1.7, 0.85, 1.2],
-    [1.2, 1.8, 0.9, 1.4]
+interface OrbitWorld {
+  globe: Group;
+  cloudMaterial: MeshBasicMaterial;
+  cloudBand: Group;
+  terrainMaterial: MeshStandardMaterial;
+  terrainBaseMaterial: MeshStandardMaterial;
+  ship: Group;
+  shipMaterials: [
+    MeshStandardMaterial,
+    MeshStandardMaterial,
+    MeshStandardMaterial,
+    MeshStandardMaterial
   ];
-  for (const [x, z, radius, height] of mountainSeeds) {
-    const mountain = new Mesh(mountainGeometry, rockMaterial);
-    mountain.position.set(x, -1.38 + height / 2, z);
-    mountain.scale.set(radius, height, radius);
-    terrain.add(mountain);
-  }
-  world.add(terrain);
+  oceanMaterial: ShaderMaterial;
+  earthMaterial: MeshStandardMaterial;
+  landMaterial: MeshStandardMaterial;
+  haloMaterial: ShaderMaterial;
+  pinMaterial: MeshBasicMaterial;
+  forest: Group;
+  forestMaterials: [MeshStandardMaterial, MeshStandardMaterial];
+  fog: FogExp2;
 }
 
-function createSphericalContinent(shape: Shape, subdivisionCount: number): BufferGeometry {
+function hashNoise(x: number, y: number): number {
+  const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return (value - Math.floor(value)) * 2 - 1;
+}
+
+function valueNoise(x: number, y: number): number {
+  const cellX = Math.floor(x);
+  const cellY = Math.floor(y);
+  const blendX = x - cellX;
+  const blendY = y - cellY;
+  const easedX = blendX * blendX * (3 - 2 * blendX);
+  const easedY = blendY * blendY * (3 - 2 * blendY);
+  const lower = hashNoise(cellX, cellY)
+    + (hashNoise(cellX + 1, cellY) - hashNoise(cellX, cellY)) * easedX;
+  const upper = hashNoise(cellX, cellY + 1)
+    + (hashNoise(cellX + 1, cellY + 1) - hashNoise(cellX, cellY + 1)) * easedX;
+  return lower + (upper - lower) * easedY;
+}
+
+function fbmNoise(x: number, y: number): number {
+  let total = 0;
+  let amplitude = 0.55;
+  let frequency = 1;
+  let amplitudeSum = 0;
+  for (let octave = 0; octave < 4; octave += 1) {
+    total += valueNoise(x * frequency, y * frequency) * amplitude;
+    amplitudeSum += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2.03;
+  }
+  return total / amplitudeSum;
+}
+
+function smoothRange(edge0: number, edge1: number, value: number): number {
+  const amount = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+  return amount * amount * (3 - 2 * amount);
+}
+
+function terrainHeight(x: number, z: number): number {
+  const broadShape = Math.max(0.12, 0.58 + fbmNoise(x * 0.075, z * 0.075) * 0.52);
+  const ridgeShape = Math.pow(1 - Math.abs(fbmNoise(x * 0.22, z * 0.22)), 2.8);
+  const detail = 0.78 + Math.max(0, fbmNoise(x * 0.65, z * 0.65)) * 0.28;
+  return 0.08 + 2.15 * broadShape * ridgeShape * detail;
+}
+
+function addTerrain(world: Group, target: RenderTarget): {
+  surfaceMaterial: MeshStandardMaterial;
+  baseMaterial: MeshStandardMaterial;
+} {
+  const segments = target === "mobile" ? 32 : 52;
+  const size = 8.6;
+  const side = segments + 1;
+  const positions = new Float32Array(side * side * 3);
+  const colors = new Float32Array(side * side * 3);
+  const indices: number[] = [];
+  const darkRock = [0.055, 0.09, 0.12];
+  const midRock = [0.2, 0.28, 0.3];
+  const snow = [0.72, 0.79, 0.82];
+
+  for (let row = 0; row <= segments; row += 1) {
+    for (let column = 0; column <= segments; column += 1) {
+      const x = (column / segments - 0.5) * size;
+      const z = (row / segments - 0.5) * size;
+      const height = terrainHeight(x, z);
+      const vertex = row * side + column;
+      const offset = vertex * 3;
+      positions[offset] = x;
+      positions[offset + 1] = height;
+      positions[offset + 2] = z;
+
+      const stoneAmount = smoothRange(0.18, 0.92, height);
+      const snowAmount = smoothRange(1.02, 1.72, height);
+      for (let channel = 0; channel < 3; channel += 1) {
+        const stone = darkRock[channel]! + (midRock[channel]! - darkRock[channel]!) * stoneAmount;
+        colors[offset + channel] = stone + (snow[channel]! - stone) * snowAmount;
+      }
+
+      if (column < segments && row < segments) {
+        const lowerLeft = vertex;
+        const lowerRight = vertex + 1;
+        const upperLeft = vertex + side;
+        const upperRight = upperLeft + 1;
+        indices.push(lowerLeft, upperLeft, lowerRight, lowerRight, upperLeft, upperRight);
+      }
+    }
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  const surfaceMaterial = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.02,
+    transparent: true,
+    opacity: 1,
+    depthWrite: false
+  });
+  const surface = new Mesh(geometry, surfaceMaterial);
+  surface.name = "procedural-fbm-terrain";
+  surface.position.y = -1.45;
+
+  const baseMaterial = new MeshStandardMaterial({
+    color: "#111e27",
+    roughness: 0.98,
+    transparent: true,
+    opacity: 1,
+    depthWrite: false
+  });
+  const base = new Mesh(new BoxGeometry(size, 0.34, size), baseMaterial);
+  base.name = "terrain-base";
+  base.position.y = -1.63;
+  world.add(surface, base);
+  return { surfaceMaterial, baseMaterial };
+}
+
+function createOcean(world: Group, target: RenderTarget): ShaderMaterial {
+  const geometry = new PlaneGeometry(42, 42, target === "mobile" ? 14 : 22, target === "mobile" ? 14 : 22);
+  geometry.rotateX(-Math.PI / 2);
+  const material = new ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.72 }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPosition;
+      varying float vWave;
+      void main() {
+        vec3 displacedPosition = position;
+        float wave = sin(position.x * 0.42 + uTime * 0.72) * 0.025
+          + sin(position.z * 0.31 - uTime * 0.48) * 0.018;
+        displacedPosition.y += wave;
+        vec4 worldPosition = modelMatrix * vec4(displacedPosition, 1.0);
+        vWorldPosition = worldPosition.xyz;
+        vWave = wave;
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec3 vWorldPosition;
+      varying float vWave;
+      void main() {
+        float glint = 0.5 + 0.5 * sin(vWorldPosition.x * 0.78 + vWorldPosition.z * 0.26 + uTime * 0.42);
+        vec3 deepWater = vec3(0.012, 0.075, 0.13);
+        vec3 reflectedSky = vec3(0.075, 0.22, 0.29);
+        vec3 color = mix(deepWater, reflectedSky, glint * 0.24 + vWave * 3.0);
+        gl_FragColor = vec4(color, uOpacity * (0.76 + glint * 0.16));
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide
+  });
+  const ocean = new Mesh(geometry, material);
+  ocean.name = "procedural-ocean";
+  ocean.position.y = -1.73;
+  world.add(ocean);
+  return material;
+}
+
+function addCargoShip(world: Group): {
+  ship: Group;
+  materials: [MeshStandardMaterial, MeshStandardMaterial, MeshStandardMaterial, MeshStandardMaterial];
+} {
+  const ship = new Group();
+  ship.name = "cargo-ship";
+  ship.position.set(0.1, -1.43, -0.35);
+  const createShipMaterial = (color: string): MeshStandardMaterial => new MeshStandardMaterial({
+    color,
+    metalness: 0.12,
+    roughness: 0.78,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
+  const materials: [
+    MeshStandardMaterial,
+    MeshStandardMaterial,
+    MeshStandardMaterial,
+    MeshStandardMaterial
+  ] = [
+    createShipMaterial("#17232c"),
+    createShipMaterial("#40515b"),
+    createShipMaterial("#778b8d"),
+    createShipMaterial("#d8ad6b")
+  ];
+  const hull = new Mesh(new BoxGeometry(2.05, 0.24, 0.66), materials[0]);
+  hull.position.y = 0.12;
+  hull.position.x = -0.06;
+  ship.add(hull);
+
+  const bow = new Mesh(new ConeGeometry(0.34, 0.72, 5), materials[0]);
+  bow.rotation.z = -Math.PI / 2;
+  bow.position.set(1.02, 0.12, 0);
+  ship.add(bow);
+
+  const containerGeometry = new BoxGeometry(0.31, 0.34, 0.45);
+  for (let index = 0; index < 4; index += 1) {
+    const container = new Mesh(containerGeometry, materials[index % 2 === 0 ? 1 : 2]);
+    container.position.set(-0.5 + index * 0.34, 0.41, 0);
+    ship.add(container);
+  }
+  const cabin = new Mesh(new BoxGeometry(0.42, 0.5, 0.52), materials[2]);
+  cabin.position.set(-0.83, 0.49, 0);
+  ship.add(cabin);
+  const cabinWindow = new Mesh(new BoxGeometry(0.12, 0.12, 0.02), materials[3]);
+  cabinWindow.position.set(-0.83, 0.53, 0.27);
+  ship.add(cabinWindow);
+  ship.visible = false;
+  world.add(ship);
+  return { ship, materials };
+}
+
+function createEarthTexture(target: RenderTarget): DataTexture {
+  const width = target === "mobile" ? 256 : 512;
+  const height = target === "mobile" ? 128 : 256;
+  const pixels = new Uint8Array(width * height * 4);
+  const landColor = [63, 107, 81];
+  const oceanColor = [19, 69, 103];
+
+  for (let row = 0; row < height; row += 1) {
+    const latitude = 90 - row / (height - 1) * 180;
+    for (let column = 0; column < width; column += 1) {
+      const longitude = column / (width - 1) * 360 - 180;
+      const isLand = CONTINENTS.some((polygon) => pointInPolygon(longitude, latitude, polygon));
+      const polarIce = Math.abs(latitude) > 72;
+      const isDesert = latitude > 8 && latitude < 34 && longitude > -18 && longitude < 55;
+      const color = polarIce
+        ? [194, 210, 216]
+        : isDesert && isLand
+          ? [145, 123, 82]
+          : isLand
+            ? landColor
+            : oceanColor;
+      const textureNoise = hashNoise(longitude * 0.12, latitude * 0.12) * 8;
+      const offset = (row * width + column) * 4;
+      pixels[offset] = Math.max(0, Math.min(255, color[0]! + textureNoise));
+      pixels[offset + 1] = Math.max(0, Math.min(255, color[1]! + textureNoise));
+      pixels[offset + 2] = Math.max(0, Math.min(255, color[2]! + textureNoise));
+      pixels[offset + 3] = 255;
+    }
+  }
+
+  const texture = new DataTexture(pixels, width, height, RGBAFormat);
+  texture.colorSpace = SRGBColorSpace;
+  texture.wrapS = RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function pointInPolygon(
+  longitude: number,
+  latitude: number,
+  polygon: ReadonlyArray<readonly [number, number]>
+): boolean {
+  let inside = false;
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+    const currentPoint = polygon[index]!;
+    const previousPoint = polygon[previous]!;
+    const crossesLatitude = (currentPoint[1] > latitude) !== (previousPoint[1] > latitude);
+    if (!crossesLatitude) continue;
+    const crossingLongitude = (previousPoint[0] - currentPoint[0])
+      * (latitude - currentPoint[1])
+      / (previousPoint[1] - currentPoint[1])
+      + currentPoint[0];
+    if (longitude < crossingLongitude) inside = !inside;
+  }
+  return inside;
+}
+
+function createSphericalContinent(
+  coordinates: ReadonlyArray<readonly [number, number]>,
+  subdivisionCount: number
+): BufferGeometry {
+  const shape = new Shape();
+  const firstCoordinate = coordinates[0]!;
+  shape.moveTo(firstCoordinate[0], firstCoordinate[1]);
+  for (let index = 1; index < coordinates.length; index += 1) {
+    const coordinate = coordinates[index]!;
+    shape.lineTo(coordinate[0], coordinate[1]);
+  }
+  shape.closePath();
+
   const planarGeometry = new ShapeGeometry(shape);
   const planarPositions = planarGeometry.getAttribute("position");
   const planarIndex = planarGeometry.getIndex();
   const triangleCount = (planarIndex?.count ?? planarPositions.count) / 3;
   const sphericalPositions: number[] = [];
-  const radius = GLOBE_RADIUS + 0.025;
 
   const addPoint = (
     ax: number,
@@ -308,10 +591,10 @@ function createSphericalContinent(shape: Shape, subdivisionCount: number): Buffe
   ): void => {
     const longitude = (ax * (1 - alongB - alongC) + bx * alongB + cx * alongC) * Math.PI / 180;
     const latitude = (ay * (1 - alongB - alongC) + by * alongB + cy * alongC) * Math.PI / 180;
-    const latitudeRadius = radius * Math.cos(latitude);
+    const latitudeRadius = (GLOBE_RADIUS + 0.025) * Math.cos(latitude);
     sphericalPositions.push(
       latitudeRadius * Math.sin(longitude),
-      radius * Math.sin(latitude),
+      (GLOBE_RADIUS + 0.025) * Math.sin(latitude),
       latitudeRadius * Math.cos(longitude)
     );
   };
@@ -336,7 +619,6 @@ function createSphericalContinent(shape: Shape, subdivisionCount: number): Buffe
         addPoint(ax, ay, bx, by, cx, cy, b0, c0);
         addPoint(ax, ay, bx, by, cx, cy, b1, c0);
         addPoint(ax, ay, bx, by, cx, cy, b0, c1);
-
         if (alongB + alongC < subdivisionCount - 1) {
           addPoint(ax, ay, bx, by, cx, cy, b1, c0);
           addPoint(ax, ay, bx, by, cx, cy, b1, c1);
@@ -353,14 +635,102 @@ function createSphericalContinent(shape: Shape, subdivisionCount: number): Buffe
   return geometry;
 }
 
+function createGlobeHalo(): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: {
+      uColor: { value: new Color("#52b9ed") },
+      uOpacity: { value: 0 }
+    },
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vViewDirection;
+      void main() {
+        vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDirection = normalize(-viewPosition.xyz);
+        gl_Position = projectionMatrix * viewPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vNormal;
+      varying vec3 vViewDirection;
+      void main() {
+        float fresnel = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewDirection)), 0.0), 2.6);
+        gl_FragColor = vec4(uColor, fresnel * uOpacity);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: AdditiveBlending,
+    toneMapped: false
+  });
+}
+
+function addForest(world: Group, target: RenderTarget): {
+  forest: Group;
+  materials: [MeshStandardMaterial, MeshStandardMaterial];
+} {
+  const forest = new Group();
+  forest.name = "forest-canopy";
+  forest.visible = false;
+  const materials: [MeshStandardMaterial, MeshStandardMaterial] = [
+    new MeshStandardMaterial({
+      color: "#34251c",
+      roughness: 0.94,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    }),
+    new MeshStandardMaterial({
+      color: "#1d5545",
+      roughness: 0.91,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    })
+  ];
+  const count = target === "mobile" ? 10 : 18;
+  const trunks = new InstancedMesh(new CylinderGeometry(0.08, 0.15, 2.2, 5), materials[0], count);
+  const crowns = new InstancedMesh(new ConeGeometry(0.78, 2.8, 6), materials[1], count);
+  const transform = new Object3D();
+
+  for (let index = 0; index < count; index += 1) {
+    const column = index % 6;
+    const row = Math.floor(index / 6);
+    const x = (column - 2.5) * 1.55 + (row % 2) * 0.45;
+    const z = -1.4 - row * 2.8;
+    const scale = 0.72 + (index % 4) * 0.1;
+    transform.position.set(x, -0.42, z);
+    transform.scale.set(scale, scale, scale);
+    transform.updateMatrix();
+    trunks.setMatrixAt(index, transform.matrix);
+
+    transform.position.y = 0.05;
+    transform.scale.set(scale * 1.08, scale, scale * 1.08);
+    transform.updateMatrix();
+    crowns.setMatrixAt(index, transform.matrix);
+  }
+  trunks.instanceMatrix.needsUpdate = true;
+  crowns.instanceMatrix.needsUpdate = true;
+  forest.add(trunks, crowns);
+  world.add(forest);
+  return { forest, materials };
+}
+
 function addOrbitWorld(
   scene: Scene,
   world: Group,
   target: RenderTarget,
   pins: GlobePinConfig[],
   baseFogDensity: number
-): { globe: Group; cloudMaterial: MeshStandardMaterial; fog: FogExp2 } {
-  addTerrain(world, target);
+): OrbitWorld {
+  const oceanMaterial = createOcean(world, target);
+  const terrain = addTerrain(world, target);
+  const shipResources = addCargoShip(world);
+  const forestResources = addForest(world, target);
 
   const terrainLight = new PointLight("#f0a86b", 260, 22);
   terrainLight.position.set(-5, 1.4, 4);
@@ -371,51 +741,55 @@ function addOrbitWorld(
   const globeSegments = target === "mobile" ? 24 : 48;
   const globeRings = target === "mobile" ? 16 : 32;
   const globeGeometry = new SphereGeometry(GLOBE_RADIUS, globeSegments, globeRings);
-  const globeSurface = new Mesh(
-    globeGeometry,
-    new MeshStandardMaterial({ color: "#1d5e91", roughness: 0.82, metalness: 0.04 })
-  );
+  const earthMaterial = new MeshStandardMaterial({
+    map: createEarthTexture(target),
+    color: "#ffffff",
+    roughness: 0.82,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
+  const globeSurface = new Mesh(globeGeometry, earthMaterial);
   globeSurface.name = "globe-surface";
   globe.add(globeSurface);
 
   const landMaterial = new MeshStandardMaterial({
-    color: "#527f58",
+    color: "#8eaa6a",
     roughness: 0.92,
     metalness: 0,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
     side: DoubleSide
   });
+  const continentSubdivisions = target === "mobile" ? 5 : 10;
   for (const coordinates of CONTINENTS) {
-    const shape = new Shape();
-    const firstCoordinate = coordinates[0]!;
-    shape.moveTo(firstCoordinate[0], firstCoordinate[1]);
-    for (let index = 1; index < coordinates.length; index += 1) {
-      const coordinate = coordinates[index]!;
-      shape.lineTo(coordinate[0], coordinate[1]);
-    }
-    shape.closePath();
-
-    const landGeometry = createSphericalContinent(shape, target === "mobile" ? 10 : 14);
-    const continent = new Mesh(landGeometry, landMaterial);
+    const continent = new Mesh(
+      createSphericalContinent(coordinates, continentSubdivisions),
+      landMaterial
+    );
     continent.name = "globe-continent";
     globe.add(continent);
   }
 
-  const grid = new LineSegments(
-    new WireframeGeometry(globeGeometry),
-    new LineBasicMaterial({ color: "#8bd5f5", transparent: true, opacity: 0.18 })
-  );
-  grid.name = "globe-grid";
-  globe.add(grid);
+  const haloMaterial = createGlobeHalo();
+  const halo = new Mesh(new SphereGeometry(1.08, globeSegments, globeRings), haloMaterial);
+  halo.name = "globe-fresnel-halo";
+  globe.add(halo);
   world.add(globe);
 
-  const cloudMaterial = new MeshStandardMaterial({
+  const cloudMaterial = new MeshBasicMaterial({
     color: "#d8efff",
     transparent: true,
     opacity: 0,
-    roughness: 1,
     depthWrite: false
   });
-  const cloudGeometry = new SphereGeometry(0.55, target === "mobile" ? 8 : 12, target === "mobile" ? 5 : 8);
+  const cloudGeometry = new SphereGeometry(
+    0.55,
+    target === "mobile" ? 10 : 18,
+    target === "mobile" ? 7 : 12
+  );
   const cloudBand = new Group();
   cloudBand.name = "atmospheric-clouds";
   for (let index = 0; index < 14; index += 1) {
@@ -434,7 +808,12 @@ function addOrbitWorld(
     target === "mobile" ? 6 : 10,
     target === "mobile" ? 4 : 6
   );
-  const pinMaterial = new MeshBasicMaterial({ color: "#ffcf5a" });
+  const pinMaterial = new MeshBasicMaterial({
+    color: "#ffcf5a",
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
   for (const pin of pins) {
     const anchor = new Group();
     anchor.name = `globePin_${pin.id}`;
@@ -455,7 +834,23 @@ function addOrbitWorld(
 
   const fog = new FogExp2("#0b1725", baseFogDensity);
   scene.fog = fog;
-  return { globe, cloudMaterial, fog };
+  return {
+    globe,
+    cloudMaterial,
+    cloudBand,
+    terrainMaterial: terrain.surfaceMaterial,
+    terrainBaseMaterial: terrain.baseMaterial,
+    ship: shipResources.ship,
+    shipMaterials: shipResources.materials,
+    oceanMaterial,
+    earthMaterial,
+    landMaterial,
+    haloMaterial,
+    pinMaterial,
+    forest: forestResources.forest,
+    forestMaterials: forestResources.materials,
+    fog
+  };
 }
 
 export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): ScrollCameraRig {
@@ -502,19 +897,20 @@ export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): Scr
   lookAtCurve.getLengths();
 
   const scene = new Scene();
+  const backgroundColor = new Color(preset === "clouds-to-orbit" ? "#0b1725" : "#101827");
+  scene.background = backgroundColor;
   const camera = new PerspectiveCamera(fov, 1, 0.1, 1000);
   const world = new Group();
   scene.add(world);
   scene.add(new AmbientLight("#ffffff", preset === "clouds-to-orbit" ? 0.55 : 1.2));
 
   let globe: Group | null = null;
-  let cloudMaterial: MeshStandardMaterial | null = null;
+  let orbitWorld: OrbitWorld | null = null;
   let atmosphereFog: FogExp2 | null = null;
   if (preset === "clouds-to-orbit") {
-    const orbit = addOrbitWorld(scene, world, target, globePins, fogDensity);
-    globe = orbit.globe;
-    cloudMaterial = orbit.cloudMaterial;
-    atmosphereFog = orbit.fog;
+    orbitWorld = addOrbitWorld(scene, world, target, globePins, fogDensity);
+    globe = orbitWorld.globe;
+    atmosphereFog = orbitWorld.fog;
     const orbitLight = new PointLight("#7dd3fc", 180, 40);
     orbitLight.position.set(-4, 5, 6);
     scene.add(orbitLight);
@@ -603,10 +999,42 @@ export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): Scr
     }
     camera.lookAt(lookAtPosition);
 
-    if (cloudMaterial) {
-      const cloudEnvelope = smoothstep(0.2, 0.42, currentProgress)
-        * (1 - smoothstep(0.55, 0.78, currentProgress));
-      cloudMaterial.opacity = 0.62 * cloudEnvelope;
+    if (atmosphereFog) backgroundColor.copy(atmosphereFog.color);
+    if (orbitWorld) {
+      const terrainOpacity = 1 - smoothRange(0.14, 0.28, currentProgress);
+      const shipOpacity = smoothRange(0.13, 0.21, currentProgress)
+        * (1 - smoothRange(0.34, 0.43, currentProgress));
+      const cloudEnvelope = smoothRange(0.32, 0.44, currentProgress)
+        * (1 - smoothRange(0.54, 0.65, currentProgress));
+      const globeOpacity = smoothRange(0.44, 0.58, currentProgress)
+        * (1 - smoothRange(0.78, 0.88, currentProgress));
+      const forestOpacity = smoothRange(0.74, 0.9, currentProgress);
+
+      orbitWorld.terrainMaterial.opacity = terrainOpacity;
+      orbitWorld.terrainBaseMaterial.opacity = terrainOpacity;
+      orbitWorld.ship.visible = shipOpacity > 0.005;
+      orbitWorld.shipMaterials[0].opacity = shipOpacity;
+      orbitWorld.shipMaterials[1].opacity = shipOpacity;
+      orbitWorld.shipMaterials[2].opacity = shipOpacity;
+      orbitWorld.shipMaterials[3].opacity = shipOpacity;
+      orbitWorld.oceanMaterial.uniforms.uTime!.value = elapsedSeconds;
+      orbitWorld.oceanMaterial.uniforms.uOpacity!.value =
+        0.72 * (1 - smoothRange(0.4, 0.67, currentProgress));
+      orbitWorld.earthMaterial.opacity = globeOpacity;
+      orbitWorld.landMaterial.opacity = globeOpacity;
+      orbitWorld.haloMaterial.uniforms.uOpacity!.value = globeOpacity * 0.9;
+      orbitWorld.pinMaterial.opacity = globeOpacity;
+      orbitWorld.globe.visible = globeOpacity > 0.005;
+      orbitWorld.globe.scale.setScalar(Math.max(0.001, globeOpacity * 1.15));
+      orbitWorld.globe.rotation.y = elapsedSeconds * 0.018;
+      orbitWorld.cloudBand.scale.setScalar(1 + cloudEnvelope * 0.65);
+      orbitWorld.cloudBand.rotation.y = elapsedSeconds * 0.014;
+      orbitWorld.forest.visible = forestOpacity > 0.005;
+      orbitWorld.forestMaterials[0].opacity = forestOpacity;
+      orbitWorld.forestMaterials[1].opacity = forestOpacity;
+      orbitWorld.forest.rotation.y = Math.sin(elapsedSeconds * 0.08) * 0.012;
+      orbitWorld.cloudMaterial.opacity = 0.42 * cloudEnvelope;
+      if (godRays) godRays.group.visible = forestOpacity > 0.08;
       if (atmosphereFog && cameraActs.length === 0) {
         atmosphereFog.density = fogDensity + 0.028 * cloudEnvelope;
       }
@@ -717,7 +1145,7 @@ export function mountGlobePins(
       const { anchor, card } = cards[index]!;
       anchor.getWorldPosition(pinPosition);
       pinDirection.subVectors(pinPosition, globeCenter);
-      const onVisibleHemisphere = pinDirection.dot(cameraDirection) > 0;
+      const onVisibleHemisphere = globe.visible && pinDirection.dot(cameraDirection) > 0;
       screenPosition.copy(pinPosition).project(rig.camera);
       const inViewport = screenPosition.z >= -1
         && screenPosition.z <= 1
@@ -786,6 +1214,45 @@ export function mountGlobePins(
   window.addEventListener("resize", refreshContainerBounds);
   update();
   return { update, dispose };
+}
+
+export interface LenisScrollBinding {
+  lenis: Lenis;
+  update(timeMilliseconds: number): void;
+  dispose(): void;
+}
+
+export function bindLenisScroll(
+  rig: ScrollCameraRig,
+  options: Omit<LenisOptions, "autoRaf"> = {}
+): LenisScrollBinding {
+  const lenis = new Lenis({ ...options, autoRaf: false });
+  let lastTime = 0;
+  let hasUpdated = false;
+  let disposed = false;
+
+  const update = (timeMilliseconds: number): void => {
+    if (disposed) return;
+    if (!Number.isFinite(timeMilliseconds) || timeMilliseconds < 0) {
+      throw new RangeError("timeMilliseconds must be finite and non-negative.");
+    }
+
+    const dt = hasUpdated
+      ? Math.min(Math.max(0, (timeMilliseconds - lastTime) / 1000), 0.1)
+      : 0;
+    lastTime = timeMilliseconds;
+    hasUpdated = true;
+    lenis.raf(timeMilliseconds);
+    rig.update(lenis.progress, dt);
+  };
+
+  const dispose = (): void => {
+    if (disposed) return;
+    disposed = true;
+    lenis.destroy();
+  };
+
+  return { lenis, update, dispose };
 }
 
 export function bindScrollProgress(

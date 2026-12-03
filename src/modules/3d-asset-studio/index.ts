@@ -691,3 +691,72 @@ export async function exportShowcaseGlb(showcase: ProductShowcase): Promise<Arra
   }
   return output;
 }
+
+export interface GlbAssetAudit {
+  meshCount: number;
+  primitiveCount: number;
+  vertexCount: number;
+  triangleCount: number;
+}
+
+export async function auditGlbBuffer(input: Uint8Array): Promise<GlbAssetAudit> {
+  const { document } = await readGlbDocument(input);
+  const { Primitive } = await import("@gltf-transform/core");
+  let primitiveCount = 0;
+  let vertexCount = 0;
+  let triangleCount = 0;
+
+  for (const mesh of document.getRoot().listMeshes()) {
+    for (const primitive of mesh.listPrimitives()) {
+      primitiveCount += 1;
+      const positions = primitive.getAttribute("POSITION");
+      if (!positions) continue;
+
+      vertexCount += positions.getCount();
+      if (primitive.getMode() === Primitive.Mode.TRIANGLES) {
+        triangleCount += (primitive.getIndices()?.getCount() ?? positions.getCount()) / 3;
+      }
+    }
+  }
+
+  return {
+    meshCount: document.getRoot().listMeshes().length,
+    primitiveCount,
+    vertexCount,
+    triangleCount
+  };
+}
+
+export async function optimizeGlbBuffer(
+  input: Uint8Array,
+  target: RenderTarget
+): Promise<Uint8Array> {
+  if (target !== "web" && target !== "mobile") {
+    throw new TypeError('target must be "web" or "mobile".');
+  }
+
+  const [{ dedup, prune, weld }, { io, document }] = await Promise.all([
+    import("@gltf-transform/functions"),
+    readGlbDocument(input)
+  ]);
+  if (target === "mobile") {
+    await document.transform(weld(), dedup(), prune({ keepAttributes: false }));
+  } else {
+    await document.transform(dedup(), prune({ keepAttributes: false }));
+  }
+  return io.writeBinary(document);
+}
+
+async function readGlbDocument(input: Uint8Array) {
+  const [{ Logger, WebIO }, { ALL_EXTENSIONS }] = await Promise.all([
+    import("@gltf-transform/core"),
+    import("@gltf-transform/extensions")
+  ]);
+  const logger = new Logger(Logger.Verbosity.SILENT);
+  const io = new WebIO()
+    .setLogger(logger)
+    .registerExtensions(ALL_EXTENSIONS);
+  const document = await io.readBinary(input);
+  document.setLogger(logger);
+  return { io, document };
+}

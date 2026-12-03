@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -6,10 +8,15 @@ import {
   ListToolsRequestSchema
 } from "@modelcontextprotocol/sdk/types.js";
 import { getRecipeById, listRecipes } from "../catalog/recipes.js";
-import { createProductShowcase } from "../modules/3d-asset-studio/index.js";
+import {
+  auditGlbBuffer,
+  createProductShowcase,
+  optimizeGlbBuffer
+} from "../modules/3d-asset-studio/index.js";
 import { generateLiquidLoader } from "../modules/liquid-loaders-ui/index.js";
 import { createScrollCameraRig } from "../modules/scroll-camera-rig/index.js";
 import { extractVideoFrames, probeVideo } from "../modules/video-inspector/index.js";
+import { resolveWorkspaceFilePath, resolveWorkspaceOutputPath } from "../core/workspace-files.js";
 
 const hexColorSchema = z.string().regex(
   /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i,
@@ -121,6 +128,11 @@ const extractVideoFramesSchema = z.object({
   maxFrames: z.number().int().min(1).max(8).optional(),
   width: z.number().int().min(1).max(640).optional()
 }).strict();
+const optimizeGlbAssetSchema = z.object({
+  filePath: z.string().min(1).max(4096),
+  outputPath: z.string().min(1).max(4096).optional(),
+  target: z.enum(["web", "mobile"]).default("web")
+}).strict();
 
 type LiquidLoaderInput = z.infer<typeof liquidLoaderSchema>;
 type ProductShowcaseInput = z.infer<typeof productShowcaseSchema>;
@@ -164,6 +176,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: "extract_video_frames",
       description: "Extrae hasta 8 fotogramas JPEG de un video del workspace y los devuelve como imágenes.",
       inputSchema: z.toJSONSchema(extractVideoFramesSchema, { io: "input" })
+    },
+    {
+      name: "optimize_glb_asset",
+      description: "Audita mallas, vértices y triángulos, y optimiza un GLB del workspace sin sobrescribir el original.",
+      inputSchema: z.toJSONSchema(optimizeGlbAssetSchema, { io: "input" })
     }
   ]
 }));
@@ -332,6 +349,40 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           ])
         };
       }
+      case "optimize_glb_asset": {
+        const configuration = optimizeGlbAssetSchema.parse(request.params.arguments ?? {});
+        const inputPath = await resolveWorkspaceFilePath(configuration.filePath, "GLB");
+        if (extname(inputPath).toLowerCase() !== ".glb") {
+          throw new TypeError("Input file must have a .glb extension.");
+        }
+
+        const outputPathRequest = configuration.outputPath
+          ?? join(
+            dirname(inputPath),
+            `${basename(inputPath, extname(inputPath))}.optimized.glb`
+          );
+        const outputPath = await resolveWorkspaceOutputPath(outputPathRequest, "GLB");
+        if (normalizeFilePath(inputPath) === normalizeFilePath(outputPath)) {
+          throw new TypeError("outputPath must not overwrite the input GLB.");
+        }
+        if (extname(outputPath).toLowerCase() !== ".glb") {
+          throw new TypeError("outputPath must have a .glb extension.");
+        }
+
+        const input = new Uint8Array(await readFile(inputPath));
+        const before = await auditGlbBuffer(input);
+        const optimized = await optimizeGlbBuffer(input, configuration.target);
+        const after = await auditGlbBuffer(optimized);
+        await writeFile(outputPath, optimized, { flag: "wx" });
+        const bytesSaved = input.byteLength - optimized.byteLength;
+        return structuredToolResult({
+          target: configuration.target,
+          input: { filePath: inputPath, bytes: input.byteLength, ...before },
+          output: { filePath: outputPath, bytes: optimized.byteLength, ...after },
+          bytesSaved,
+          reductionPercent: Number(((bytesSaved / input.byteLength) * 100).toFixed(2))
+        });
+      }
       default:
         return {
           content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }],
@@ -343,6 +394,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return { content: [{ type: "text", text: message }], isError: true };
   }
 });
+
+function normalizeFilePath(filePath: string): string {
+  const normalizedPath = resolve(filePath);
+  return process.platform === "win32" ? normalizedPath.toLowerCase() : normalizedPath;
+}
 
 function structuredToolResult(value: Record<string, unknown>) {
   return {
@@ -519,10 +575,10 @@ export function dispose(): void {
 function createScrollSnippet(configuration: ScrollCameraOptionsInput): { html: string; typescript: string } {
   const options = JSON.stringify(configuration, null, 2);
   return {
-    html: `<main id="scroll-scene" style="position:relative;height:100vh;overflow-y:auto"><canvas id="scroll-canvas" style="position:fixed;inset:0;width:100%;height:100vh;pointer-events:none"></canvas><div id="globe-pins" style="position:fixed;inset:0;pointer-events:none"></div><div id="scroll-content" style="position:relative;z-index:1;min-height:420vh;display:grid;align-content:space-around;padding:8vh 8vw"><section><h1>Across the sea</h1><p>Begin the journey at the edge of the world.</p></section><section><h2>Into the clouds</h2><p>Rise through the atmosphere.</p></section><section><h2>One living planet</h2><p>Discover the Earth from orbit.</p></section><section><h2>Back to the forest</h2><p>Follow the light back to the ground.</p></section></div></main>`,
+    html: `<main id="scroll-scene" style="position:relative;height:100vh;overflow-y:auto"><canvas id="scroll-canvas" style="position:fixed;inset:0;width:100%;height:100vh;pointer-events:none"></canvas><div id="globe-pins" style="position:fixed;inset:0;pointer-events:none"></div><div id="scroll-content" style="position:relative;z-index:1;min-height:520vh;display:grid;align-content:space-around;padding:8vh 8vw"><section><h1>Above the ridge</h1><p>Begin in the dark, where the first light meets the mountain.</p></section><section><h2>Across the sea</h2><p>Follow a cargo ship beneath the rising camera.</p></section><section><h2>Through the clouds</h2><p>Rise into a softer, brighter atmosphere.</p></section><section><h2>One living planet</h2><p>Discover the Earth and its geographic stories.</p></section><section><h2>Back to the forest</h2><p>Return to the canopy, carried by the last sunbeams.</p></section></div></main>`,
     typescript: `import { FogExp2, WebGLRenderer } from "three";
 import { getRecommendedPixelRatio } from "herramienta-pro-generar-recursos/core";
-import { createScrollCameraRig, mountGlobePins } from "herramienta-pro-generar-recursos/scroll-camera-rig";
+import { bindLenisScroll, createScrollCameraRig, mountGlobePins } from "herramienta-pro-generar-recursos/scroll-camera-rig";
 import type { ScrollCameraRigOptions } from "herramienta-pro-generar-recursos/scroll-camera-rig";
 import { createGodRaysRig, createVolumetricFogLayer } from "herramienta-pro-generar-recursos/atmosphere-shaders";
 
@@ -536,6 +592,11 @@ const rig = createScrollCameraRig({
   ...rigOptions,
   enableGodRays: false,
   enableVolumetricFog: false
+});
+const scrollBinding = bindLenisScroll(rig, {
+  wrapper: viewport,
+  content: scrollContent,
+  smoothWheel: true
 });
 const godRays = enableGodRays ? createGodRaysRig({ target: configuration.target }) : null;
 const fogLayer = enableVolumetricFog ? createVolumetricFogLayer({ target: configuration.target }) : null;
@@ -552,9 +613,9 @@ function render(time: number): void {
   const dt = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, 0.1);
   previousTime = time;
   elapsedSeconds += dt;
-  const travel = scrollContent.scrollHeight - viewport.clientHeight;
-  const progress = travel > 0 ? viewport.scrollTop / travel : 0;
-  rig.update(progress, dt);
+  scrollBinding.update(time);
+  const progress = scrollBinding.lenis.progress;
+  if (godRays) godRays.group.visible = progress >= 0.74;
   godRays?.update(elapsedSeconds, rig.camera);
   fogLayer?.update(progress, elapsedSeconds);
   if (fogLayer && rig.scene.fog instanceof FogExp2) {
@@ -580,6 +641,7 @@ frame = requestAnimationFrame(render);
 export function dispose(): void {
   cancelAnimationFrame(frame);
   window.removeEventListener("resize", resize);
+  scrollBinding.dispose();
   pinOverlay?.dispose();
   godRays?.dispose();
   fogLayer?.dispose();

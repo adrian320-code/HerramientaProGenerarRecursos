@@ -1,7 +1,10 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join } from "node:path";
+import ffmpegStaticPath from "ffmpeg-static";
+import ffprobeStatic from "ffprobe-static";
+import { resolveWorkspaceFilePath } from "../../core/workspace-files.js";
 
 const MAX_FRAMES = 8;
 const DEFAULT_FRAMES = 6;
@@ -10,7 +13,7 @@ const DEFAULT_WIDTH = 480;
 const MAX_SUGGESTED_CUTS = 80;
 const EXEC_MAX_BUFFER = 8 * 1024 * 1024;
 const FFMPEG_INSTALL_MESSAGE =
-  "Instala FFmpeg desde https://ffmpeg.org/download.html y añade su carpeta bin al PATH para que ffmpeg y ffprobe estén disponibles.";
+  "Verifica que ffmpeg-static y ffprobe-static estén instalados; como alternativa, instala FFmpeg desde https://ffmpeg.org/download.html y añade su carpeta bin al PATH.";
 
 export interface VideoProbeResult {
   durationSeconds: number;
@@ -49,7 +52,7 @@ interface FfprobeMetadata {
 }
 
 export async function probeVideo(filePath: string): Promise<VideoProbeResult> {
-  const resolvedPath = await resolveWorkspaceFile(filePath);
+  const resolvedPath = await resolveWorkspaceFilePath(filePath, "Video");
   const metadata = await readVideoMetadata(resolvedPath);
   const keyframeOutput = await runMediaCommand("ffprobe", [
     "-v", "error",
@@ -76,7 +79,7 @@ export async function probeVideo(filePath: string): Promise<VideoProbeResult> {
 export async function extractVideoFrames(
   options: ExtractVideoFramesOptions
 ): Promise<VideoFrame[]> {
-  const resolvedPath = await resolveWorkspaceFile(options.filePath);
+  const resolvedPath = await resolveWorkspaceFilePath(options.filePath, "Video");
   const metadata = await readVideoMetadata(resolvedPath);
   const startSeconds = options.startSeconds ?? 0;
   const requestedEndSeconds = options.endSeconds ?? metadata.durationSeconds;
@@ -142,43 +145,6 @@ export async function extractVideoFrames(
     return frames;
   } finally {
     await rm(directory, { recursive: true, force: true });
-  }
-}
-
-async function resolveWorkspaceFile(filePath: string): Promise<string> {
-  if (filePath.trim().length === 0) {
-    throw new Error("filePath must not be empty.");
-  }
-
-  const workspaceRoot = await realpath(process.cwd());
-  const candidatePath = resolve(workspaceRoot, filePath);
-  assertPathInsideWorkspace(workspaceRoot, candidatePath);
-
-  let resolvedPath: string;
-  try {
-    resolvedPath = await realpath(candidatePath);
-  } catch (error) {
-    if (getErrorCode(error) === "ENOENT") {
-      throw new Error(`Video file does not exist: ${filePath}`);
-    }
-    throw new Error(`Could not resolve video file "${filePath}": ${getErrorMessage(error)}`);
-  }
-  assertPathInsideWorkspace(workspaceRoot, resolvedPath);
-
-  const fileStats = await stat(resolvedPath);
-  if (!fileStats.isFile()) {
-    throw new Error(`Video path is not a file: ${filePath}`);
-  }
-  return resolvedPath;
-}
-
-function assertPathInsideWorkspace(workspaceRoot: string, candidatePath: string): void {
-  const pathFromWorkspace = relative(workspaceRoot, candidatePath);
-  const escapesWorkspace = pathFromWorkspace === ".."
-    || pathFromWorkspace.startsWith(`..${sep}`)
-    || isAbsolute(pathFromWorkspace);
-  if (escapesWorkspace) {
-    throw new Error("Video files must be inside the current workspace.");
   }
 }
 
@@ -284,10 +250,11 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function runMediaCommand(command: "ffmpeg" | "ffprobe", args: string[]): Promise<string> {
+async function runMediaCommand(command: "ffmpeg" | "ffprobe", args: string[]): Promise<string> {
+  const executable = await resolveMediaExecutable(command);
   return new Promise((resolvePromise, rejectPromise) => {
     execFile(
-      command,
+      executable,
       args,
       { encoding: "utf8", maxBuffer: EXEC_MAX_BUFFER, windowsHide: true },
       (error, stdout, stderr) => {
@@ -304,4 +271,19 @@ function runMediaCommand(command: "ffmpeg" | "ffprobe", args: string[]): Promise
       }
     );
   });
+}
+
+async function resolveMediaExecutable(command: "ffmpeg" | "ffprobe"): Promise<string> {
+  const bundledPath = command === "ffmpeg"
+    ? typeof ffmpegStaticPath === "string" ? ffmpegStaticPath : null
+    : ffprobeStatic.path;
+  if (!bundledPath) return command;
+
+  try {
+    await access(bundledPath);
+    return bundledPath;
+  } catch (error) {
+    if (getErrorCode(error) === "ENOENT") return command;
+    throw new Error(`Could not access bundled ${command}: ${getErrorMessage(error)}`);
+  }
 }

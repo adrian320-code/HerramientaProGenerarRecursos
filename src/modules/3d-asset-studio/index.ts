@@ -21,6 +21,7 @@ import {
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { damp, disposeSceneResources } from "../../core/runtime.js";
 import type { RenderTarget } from "../../core/runtime.js";
+import { createGodRaysRig, createVolumetricFogLayer } from "../atmosphere-shaders/index.js";
 
 export type { RenderTarget } from "../../core/runtime.js";
 export type StudioTheme = "dark-crimson" | "dark-cyan" | "light-studio";
@@ -51,6 +52,8 @@ export interface ProductShowcaseOptions {
   fogColor?: string;
   fogDensity?: number;
   hotspots?: HotspotConfig[];
+  enableGodRays?: boolean;
+  enableVolumetricFog?: boolean;
 }
 
 export interface ProductShowcase {
@@ -254,6 +257,12 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   const target = options.target ?? "web";
   const lightIntensity = options.lightIntensity ?? 2;
   const productColor = options.productColor ?? "#d9e2f2";
+  if (options.enableGodRays !== undefined && typeof options.enableGodRays !== "boolean") {
+    throw new TypeError("enableGodRays must be a boolean.");
+  }
+  if (options.enableVolumetricFog !== undefined && typeof options.enableVolumetricFog !== "boolean") {
+    throw new TypeError("enableVolumetricFog must be a boolean.");
+  }
   if (options.theme !== undefined && !isStudioTheme(options.theme)) {
     throw new TypeError(`Unknown studio theme: ${options.theme}`);
   }
@@ -311,6 +320,14 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     activeFog = new FogExp2(initialFogColor, fogDensity);
     scene.fog = activeFog;
   }
+  const godRays = options.enableGodRays
+    ? createGodRaysRig({ target })
+    : null;
+  const volumetricFog = options.enableVolumetricFog
+    ? createVolumetricFogLayer({ target })
+    : null;
+  if (godRays) scene.add(godRays.group);
+  if (volumetricFog) scene.add(volumetricFog.group);
 
   const camera = new PerspectiveCamera(35, 1, 0.1, 100);
   camera.position.copy(GENERAL_CAMERA_POSITION);
@@ -409,6 +426,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   const focusQuaternion = new Quaternion();
   let targetRotation = 0;
   let currentRotation = 0;
+  let elapsedSeconds = 0;
   let focusedAnchor: Object3D | null = null;
 
   const setStudioTheme = (theme: StudioTheme): void => {
@@ -488,6 +506,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
       throw new RangeError("dt must be a finite, non-negative number.");
     }
     currentRotation = damp(currentRotation, targetRotation, ROTATION_DAMPING, dt);
+    elapsedSeconds += dt;
     activeProduct.rotation.y = currentRotation;
 
     const themeBlend = 1 - Math.exp(-THEME_DAMPING * dt);
@@ -535,9 +554,13 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
       damp(currentLookAt.z, targetLookAt.z, CAMERA_DAMPING, dt)
     );
     camera.lookAt(currentLookAt);
+    godRays?.update(elapsedSeconds, camera);
+    volumetricFog?.update(getRotationProgress(), elapsedSeconds);
   };
 
   const dispose = (): void => {
+    godRays?.dispose();
+    volumetricFog?.dispose();
     for (const { model } of productModels) {
       if (model !== activeProduct) disposeSceneResources(model);
     }

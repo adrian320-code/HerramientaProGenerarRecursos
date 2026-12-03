@@ -21,9 +21,21 @@
       "types": "./dist/modules/scroll-camera-rig/index.d.ts",
       "default": "./dist/modules/scroll-camera-rig/index.js"
     },
+    "./atmosphere-shaders": {
+      "types": "./dist/modules/atmosphere-shaders/index.d.ts",
+      "default": "./dist/modules/atmosphere-shaders/index.js"
+    },
     "./liquid-loaders-ui": {
       "types": "./dist/modules/liquid-loaders-ui/index.d.ts",
       "default": "./dist/modules/liquid-loaders-ui/index.js"
+    },
+    "./video-inspector": {
+      "types": "./dist/modules/video-inspector/index.d.ts",
+      "default": "./dist/modules/video-inspector/index.js"
+    },
+    "./catalog/recipes": {
+      "types": "./dist/catalog/recipes.d.ts",
+      "default": "./dist/catalog/recipes.js"
     }
   },
   "scripts": {

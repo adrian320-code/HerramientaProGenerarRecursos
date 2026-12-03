@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   BoxGeometry,
   CatmullRomCurve3,
+  Color,
   ConeGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -25,6 +26,7 @@ import {
 } from "three";
 import { damp, disposeSceneResources } from "../../core/runtime.js";
 import type { RenderTarget } from "../../core/runtime.js";
+import { createGodRaysRig, createVolumetricFogLayer } from "../atmosphere-shaders/index.js";
 
 export type ScrollPreset = "product-detail" | "clouds-to-orbit";
 
@@ -33,6 +35,15 @@ export interface GlobePinConfig {
   label: string;
   lat: number;
   lon: number;
+}
+
+export interface ScrollCameraAct {
+  id: string;
+  range: [number, number];
+  cameraPosition: [number, number, number];
+  lookAt: [number, number, number];
+  fogColor?: string;
+  fogDensity?: number;
 }
 
 export interface ScrollCameraRigOptions {
@@ -46,6 +57,9 @@ export interface ScrollCameraRigOptions {
   damping?: number;
   fogDensity?: number;
   globePins?: GlobePinConfig[];
+  acts?: ScrollCameraAct[];
+  enableGodRays?: boolean;
+  enableVolumetricFog?: boolean;
 }
 
 export interface ScrollCameraRig {
@@ -89,6 +103,7 @@ const PRESETS: Record<ScrollPreset, {
 
 const GLOBE_RADIUS = 1;
 const PIN_RADIUS = 1.025;
+const ACT_RANGE_TOLERANCE = 1e-6;
 const CONTINENTS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[-168, 70], [-140, 65], [-125, 50], [-130, 32], [-115, 25], [-100, 15], [-82, 8], [-76, 22], [-96, 32], [-80, 46], [-62, 53], [-78, 62], [-105, 74], [-135, 72]],
   [[-81, 12], [-66, 10], [-52, -2], [-45, -19], [-54, -39], [-70, -55], [-78, -31], [-73, -8]],
@@ -162,6 +177,79 @@ function copyGlobePins(pins: GlobePinConfig[] | undefined): GlobePinConfig[] {
   });
   if (new Set(copied.map((pin) => pin.id)).size !== copied.length) {
     throw new TypeError("Globe pin ids must be unique.");
+  }
+  return copied;
+}
+
+interface PreparedScrollCameraAct {
+  id: string;
+  range: [number, number];
+  cameraPosition: [number, number, number];
+  lookAt: [number, number, number];
+  fogColor: Color;
+  fogDensity: number;
+}
+
+function copyCameraActs(
+  acts: ScrollCameraAct[] | undefined,
+  defaultFogColor: string,
+  defaultFogDensity: number
+): PreparedScrollCameraAct[] {
+  if (acts === undefined) return [];
+  if (acts.length === 0) throw new TypeError("acts must contain at least one camera act.");
+
+  const copied = acts.map((act) => {
+    if (!act.id.trim()) throw new TypeError("Camera act id is required.");
+    if (
+      act.range.length !== 2
+      || !Number.isFinite(act.range[0])
+      || !Number.isFinite(act.range[1])
+      || act.range[0] < 0
+      || act.range[1] > 1
+      || act.range[0] >= act.range[1]
+    ) {
+      throw new RangeError(`Camera act range must be increasing within 0..1: ${act.id}`);
+    }
+    if (
+      act.cameraPosition.length !== 3
+      || act.cameraPosition.some((value) => !Number.isFinite(value))
+      || act.lookAt.length !== 3
+      || act.lookAt.some((value) => !Number.isFinite(value))
+    ) {
+      throw new TypeError(`Camera act positions must contain three finite coordinates: ${act.id}`);
+    }
+    const fogColor = act.fogColor ?? defaultFogColor;
+    if (!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(fogColor)) {
+      throw new TypeError(`Camera act fogColor must be a 3- or 6-digit hexadecimal color: ${act.id}`);
+    }
+    const actFogDensity = act.fogDensity ?? defaultFogDensity;
+    if (!Number.isFinite(actFogDensity) || actFogDensity < 0 || actFogDensity > 0.2) {
+      throw new RangeError(`Camera act fogDensity must be between 0 and 0.2: ${act.id}`);
+    }
+    return {
+      id: act.id,
+      range: [...act.range] as [number, number],
+      cameraPosition: [...act.cameraPosition] as [number, number, number],
+      lookAt: [...act.lookAt] as [number, number, number],
+      fogColor: new Color(fogColor),
+      fogDensity: actFogDensity
+    };
+  });
+
+  copied.sort((first, second) => first.range[0] - second.range[0]);
+  if (new Set(copied.map((act) => act.id)).size !== copied.length) {
+    throw new TypeError("Camera act ids must be unique.");
+  }
+  if (Math.abs(copied[0]!.range[0]) > ACT_RANGE_TOLERANCE) {
+    throw new RangeError("Camera act ranges must begin at 0.");
+  }
+  for (let index = 1; index < copied.length; index += 1) {
+    if (Math.abs(copied[index]!.range[0] - copied[index - 1]!.range[1]) > ACT_RANGE_TOLERANCE) {
+      throw new RangeError("Camera act ranges must be contiguous and non-overlapping.");
+    }
+  }
+  if (Math.abs(copied[copied.length - 1]!.range[1] - 1) > ACT_RANGE_TOLERANCE) {
+    throw new RangeError("Camera act ranges must end at 1.");
   }
   return copied;
 }
@@ -385,10 +473,21 @@ export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): Scr
   if (!Number.isFinite(fogDensity) || fogDensity < 0 || fogDensity > 0.2) {
     throw new RangeError("fogDensity must be between 0 and 0.2.");
   }
+  if (options.enableGodRays !== undefined && typeof options.enableGodRays !== "boolean") {
+    throw new TypeError("enableGodRays must be a boolean.");
+  }
+  if (options.enableVolumetricFog !== undefined && typeof options.enableVolumetricFog !== "boolean") {
+    throw new TypeError("enableVolumetricFog must be a boolean.");
+  }
   if (preset !== "clouds-to-orbit" && (options.globePins?.length ?? 0) > 0) {
     throw new TypeError("globePins can only be used with the clouds-to-orbit preset.");
   }
 
+  const cameraActs = copyCameraActs(
+    options.acts,
+    preset === "clouds-to-orbit" ? "#0b1725" : "#101827",
+    fogDensity
+  );
   const globePins = copyGlobePins(options.globePins);
   const presetValues = PRESETS[preset];
   const startPosition = new Vector3(...(options.startPosition ?? presetValues.startPosition));
@@ -419,6 +518,9 @@ export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): Scr
     const orbitLight = new PointLight("#7dd3fc", 180, 40);
     orbitLight.position.set(-4, 5, 6);
     scene.add(orbitLight);
+  } else if (cameraActs.length > 0) {
+    atmosphereFog = new FogExp2(cameraActs[0]!.fogColor, cameraActs[0]!.fogDensity);
+    scene.fog = atmosphereFog;
   } else {
     const sampleProduct = new Mesh(
       new BoxGeometry(1.4, 1.8, 0.9),
@@ -430,8 +532,22 @@ export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): Scr
     scene.add(keyLight);
   }
 
+  if (cameraActs.length > 0 && atmosphereFog) {
+    atmosphereFog.color.copy(cameraActs[0]!.fogColor);
+    atmosphereFog.density = cameraActs[0]!.fogDensity;
+  }
+  const godRays = options.enableGodRays
+    ? createGodRaysRig({ target })
+    : null;
+  const volumetricFog = options.enableVolumetricFog
+    ? createVolumetricFogLayer({ target })
+    : null;
+  if (godRays) scene.add(godRays.group);
+  if (volumetricFog) scene.add(volumetricFog.group);
+
   let targetProgress = 0;
   let currentProgress = 0;
+  let elapsedSeconds = 0;
   let disposed = false;
 
   const update = (progress: number, dt = 1 / 60): void => {
@@ -442,23 +558,68 @@ export function createScrollCameraRig(options: ScrollCameraRigOptions = {}): Scr
     currentProgress = damping === 0
       ? targetProgress
       : damp(currentProgress, targetProgress, damping, dt);
+    elapsedSeconds += dt;
 
-    positionCurve.getPointAt(currentProgress, cameraPosition);
-    lookAtCurve.getPointAt(currentProgress, lookAtPosition);
-    camera.position.copy(cameraPosition);
+    if (cameraActs.length > 0) {
+      let actIndex = cameraActs.length - 1;
+      for (let index = 0; index < cameraActs.length - 1; index += 1) {
+        if (currentProgress < cameraActs[index]!.range[1]) {
+          actIndex = index;
+          break;
+        }
+      }
+      const currentAct = cameraActs[actIndex]!;
+      const nextAct = cameraActs[actIndex + 1] ?? currentAct;
+      const transitionProgress = actIndex === cameraActs.length - 1
+        ? 0
+        : clampProgress(
+            (currentProgress - currentAct.range[0])
+            / (currentAct.range[1] - currentAct.range[0])
+          );
+      const easedProgress = transitionProgress * transitionProgress * (3 - 2 * transitionProgress);
+      camera.position.set(
+        currentAct.cameraPosition[0]
+          + (nextAct.cameraPosition[0] - currentAct.cameraPosition[0]) * easedProgress,
+        currentAct.cameraPosition[1]
+          + (nextAct.cameraPosition[1] - currentAct.cameraPosition[1]) * easedProgress,
+        currentAct.cameraPosition[2]
+          + (nextAct.cameraPosition[2] - currentAct.cameraPosition[2]) * easedProgress
+      );
+      lookAtPosition.set(
+        currentAct.lookAt[0] + (nextAct.lookAt[0] - currentAct.lookAt[0]) * easedProgress,
+        currentAct.lookAt[1] + (nextAct.lookAt[1] - currentAct.lookAt[1]) * easedProgress,
+        currentAct.lookAt[2] + (nextAct.lookAt[2] - currentAct.lookAt[2]) * easedProgress
+      );
+      if (atmosphereFog) {
+        atmosphereFog.color.copy(currentAct.fogColor).lerp(nextAct.fogColor, easedProgress);
+        atmosphereFog.density = currentAct.fogDensity
+          + (nextAct.fogDensity - currentAct.fogDensity) * easedProgress;
+        volumetricFog?.setAtmosphere(atmosphereFog.color, atmosphereFog.density);
+      }
+    } else {
+      positionCurve.getPointAt(currentProgress, cameraPosition);
+      lookAtCurve.getPointAt(currentProgress, lookAtPosition);
+      camera.position.copy(cameraPosition);
+    }
     camera.lookAt(lookAtPosition);
 
-    if (cloudMaterial && atmosphereFog) {
+    if (cloudMaterial) {
       const cloudEnvelope = smoothstep(0.2, 0.42, currentProgress)
         * (1 - smoothstep(0.55, 0.78, currentProgress));
       cloudMaterial.opacity = 0.62 * cloudEnvelope;
-      atmosphereFog.density = fogDensity + 0.028 * cloudEnvelope;
+      if (atmosphereFog && cameraActs.length === 0) {
+        atmosphereFog.density = fogDensity + 0.028 * cloudEnvelope;
+      }
     }
+    godRays?.update(elapsedSeconds, camera);
+    volumetricFog?.update(currentProgress, elapsedSeconds);
   };
 
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
+    godRays?.dispose();
+    volumetricFog?.dispose();
     disposeSceneResources(scene);
   };
 

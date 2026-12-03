@@ -3,6 +3,7 @@
 ## Arquitectura
 
 - Mantén los generadores en `src/modules/` y separa presentación de configuración.
+- Antes de crear cualquier demo o escena visual nueva, consulta la herramienta MCP `list_visual_recipes`; elige una receta compatible y genera sus bloques mediante las herramientas MCP del proyecto en vez de escribir la escena desde cero.
 - `3d-asset-studio` construye escenas Three.js y proporciona exportación GLB; `scroll-camera-rig` usa progreso normalizado para cámara; `liquid-loaders-ui` produce HTML autónomo con SVG/CSS apto para navegador y WebView.
 - El servidor MCP (`src/mcp/server.ts`) debe conservar herramientas atómicas, descripciones claras y errores visibles con `isError`.
 - `playground/` importa directamente los módulos para acelerar la previsualización.

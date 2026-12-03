@@ -5,9 +5,11 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema
 } from "@modelcontextprotocol/sdk/types.js";
+import { getRecipeById, listRecipes } from "../catalog/recipes.js";
 import { createProductShowcase } from "../modules/3d-asset-studio/index.js";
 import { generateLiquidLoader } from "../modules/liquid-loaders-ui/index.js";
 import { createScrollCameraRig } from "../modules/scroll-camera-rig/index.js";
+import { extractVideoFrames, probeVideo } from "../modules/video-inspector/index.js";
 
 const hexColorSchema = z.string().regex(
   /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i,
@@ -15,6 +17,10 @@ const hexColorSchema = z.string().regex(
 );
 const targetSchema = z.enum(["web", "mobile"]).default("web");
 const studioThemeSchema = z.enum(["dark-crimson", "dark-cyan", "light-studio"]);
+const atmosphereColorSchema = z.string().regex(
+  /^#(?:[\da-f]{3}|[\da-f]{6})$/i,
+  "Expected a 3- or 6-digit hexadecimal color."
+);
 
 const liquidLoaderSchema = z.object({
   target: targetSchema,
@@ -51,6 +57,7 @@ const showcaseProductSchema = z.object({
 }).strict();
 
 const productShowcaseSchema = z.object({
+  recipeId: z.string().min(1).max(80).optional(),
   target: targetSchema,
   theme: studioThemeSchema.optional(),
   products: z.array(showcaseProductSchema).min(1).max(12).optional(),
@@ -61,10 +68,20 @@ const productShowcaseSchema = z.object({
   addAmbientFog: z.boolean().default(true),
   fogColor: hexColorSchema.default("#111827"),
   fogDensity: z.number().min(0).max(0.2).default(0.035),
-  hotspots: z.array(hotspotSchema).max(30).optional()
+  hotspots: z.array(hotspotSchema).max(30).optional(),
+  enableGodRays: z.boolean().default(false),
+  enableVolumetricFog: z.boolean().default(false)
 }).strict();
 
 const vectorSchema = z.tuple([z.number(), z.number(), z.number()]);
+const cameraActSchema = z.object({
+  id: z.string().min(1).max(80),
+  range: z.tuple([z.number().finite().min(0).max(1), z.number().finite().min(0).max(1)]),
+  cameraPosition: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
+  lookAt: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
+  fogColor: atmosphereColorSchema.optional(),
+  fogDensity: z.number().finite().min(0).max(0.2).optional()
+}).strict();
 const globePinSchema = z.object({
   id: z.string().min(1).max(80),
   label: z.string().min(1).max(120),
@@ -73,6 +90,7 @@ const globePinSchema = z.object({
 }).strict();
 
 const scrollCameraSchema = z.object({
+  recipeId: z.string().min(1).max(80).optional(),
   target: targetSchema,
   preset: z.enum(["product-detail", "clouds-to-orbit"]).default("product-detail"),
   startPosition: vectorSchema.optional(),
@@ -82,12 +100,33 @@ const scrollCameraSchema = z.object({
   fov: z.number().gt(0).lt(180).default(38),
   damping: z.number().min(0).max(100).default(8),
   fogDensity: z.number().min(0).max(0.2).default(0.008),
-  globePins: z.array(globePinSchema).max(100).optional()
+  globePins: z.array(globePinSchema).max(100).optional(),
+  acts: z.array(cameraActSchema).min(1).max(32).optional(),
+  enableGodRays: z.boolean().default(false),
+  enableVolumetricFog: z.boolean().default(false)
+}).strict();
+
+const listVisualRecipesSchema = z.object({
+  target: z.enum(["web", "mobile"]).optional()
+}).strict();
+
+const probeVideoSchema = z.object({
+  filePath: z.string().min(1).max(4096)
+}).strict();
+
+const extractVideoFramesSchema = z.object({
+  filePath: z.string().min(1).max(4096),
+  startSeconds: z.number().finite().nonnegative().optional(),
+  endSeconds: z.number().finite().nonnegative().optional(),
+  maxFrames: z.number().int().min(1).max(8).optional(),
+  width: z.number().int().min(1).max(640).optional()
 }).strict();
 
 type LiquidLoaderInput = z.infer<typeof liquidLoaderSchema>;
 type ProductShowcaseInput = z.infer<typeof productShowcaseSchema>;
 type ScrollCameraInput = z.infer<typeof scrollCameraSchema>;
+type ProductShowcaseOptionsInput = Omit<ProductShowcaseInput, "recipeId">;
+type ScrollCameraOptionsInput = Omit<ScrollCameraInput, "recipeId">;
 
 const server = new Server(
   { name: "herramienta-pro-generar-recursos", version: "0.1.0" },
@@ -97,19 +136,34 @@ const server = new Server(
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
+      name: "list_visual_recipes",
+      description: "Lista recetas visuales probadas, presupuestos y parámetros recomendados para generar cada recurso.",
+      inputSchema: z.toJSONSchema(listVisualRecipesSchema, { io: "input" })
+    },
+    {
       name: "generate_liquid_loader",
       description: "Genera una transición líquida autocontenida para navegador o WebView móvil.",
       inputSchema: z.toJSONSchema(liquidLoaderSchema, { io: "input" })
     },
     {
       name: "generate_3d_product_showcase",
-      description: "Genera una configuración de estudio 3D con hotspots y snippets listos para Web/WebView.",
+      description: "Genera un estudio 3D con hotspots, rayos crepusculares y capas de niebla volumétrica opcionales.",
       inputSchema: z.toJSONSchema(productShowcaseSchema, { io: "input" })
     },
     {
       name: "generate_scroll_camera_scene",
-      description: "Genera una escena de cámara con presets, pines de globo y ciclo de render listo para integrar.",
+      description: "Genera una escena de cámara con actos interpolados, pines de globo y efectos atmosféricos opcionales.",
       inputSchema: z.toJSONSchema(scrollCameraSchema, { io: "input" })
+    },
+    {
+      name: "probe_video",
+      description: "Inspecciona un video dentro del workspace y devuelve metadatos y timestamps de keyframes sugeridos.",
+      inputSchema: z.toJSONSchema(probeVideoSchema, { io: "input" })
+    },
+    {
+      name: "extract_video_frames",
+      description: "Extrae hasta 8 fotogramas JPEG de un video del workspace y los devuelve como imágenes.",
+      inputSchema: z.toJSONSchema(extractVideoFramesSchema, { io: "input" })
     }
   ]
 }));
@@ -117,6 +171,27 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
     switch (request.params.name) {
+      case "list_visual_recipes": {
+        const { target } = listVisualRecipesSchema.parse(request.params.arguments ?? {});
+        const recipes = listRecipes(target);
+        const recommendedToolCalls = recipes.flatMap((recipe) => {
+          const targets = target === undefined
+            ? recipe.compatibleTargets
+            : recipe.compatibleTargets.filter((compatibleTarget) => compatibleTarget === target);
+          return targets.map((compatibleTarget) => {
+            const invocation = recipe.configurations[compatibleTarget];
+            return {
+              recipeId: recipe.id,
+              target: compatibleTarget,
+              name: invocation.name,
+              arguments: invocation.name === "generate_liquid_loader"
+                ? invocation.arguments
+                : { ...invocation.arguments, recipeId: recipe.id }
+            };
+          });
+        });
+        return structuredToolResult({ recipes, recommendedToolCalls });
+      }
       case "generate_liquid_loader": {
         const configuration = liquidLoaderSchema.parse(request.params.arguments ?? {});
         const result = generateLiquidLoader({
@@ -141,7 +216,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         });
       }
       case "generate_3d_product_showcase": {
-        const configuration = productShowcaseSchema.parse(request.params.arguments ?? {});
+        const rawArguments = request.params.arguments ?? {};
+        const parsedConfiguration = productShowcaseSchema.parse(rawArguments);
+        const { recipeId, ...providedOptions } = parsedConfiguration;
+        const configuration = recipeId === undefined
+          ? providedOptions
+          : resolveProductShowcaseRecipe(recipeId, providedOptions, rawArguments);
         const products = configuration.products?.map((item) => ({
           id: item.id,
           name: item.name,
@@ -166,10 +246,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           addAmbientFog: configuration.addAmbientFog,
           fogColor: configuration.fogColor,
           fogDensity: configuration.fogDensity,
+          enableGodRays: configuration.enableGodRays,
+          enableVolumetricFog: configuration.enableVolumetricFog,
           ...(hotspots === undefined ? {} : { hotspots })
         });
         try {
           return structuredToolResult({
+            ...(recipeId === undefined ? {} : { recipeId }),
             configuration,
             scene: {
               camera: { fov: showcase.camera.fov, position: showcase.camera.position.toArray() },
@@ -183,21 +266,38 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }
       }
       case "generate_scroll_camera_scene": {
-        const configuration = scrollCameraSchema.parse(request.params.arguments ?? {});
+        const rawArguments = request.params.arguments ?? {};
+        const parsedConfiguration = scrollCameraSchema.parse(rawArguments);
+        const { recipeId, ...providedOptions } = parsedConfiguration;
+        const configuration = recipeId === undefined
+          ? providedOptions
+          : resolveScrollCameraRecipe(recipeId, providedOptions, rawArguments);
+        const acts = configuration.acts?.map((act) => ({
+          id: act.id,
+          range: act.range,
+          cameraPosition: act.cameraPosition,
+          lookAt: act.lookAt,
+          ...(act.fogColor === undefined ? {} : { fogColor: act.fogColor }),
+          ...(act.fogDensity === undefined ? {} : { fogDensity: act.fogDensity })
+        }));
         const rig = createScrollCameraRig({
           target: configuration.target,
           preset: configuration.preset,
           fov: configuration.fov,
           damping: configuration.damping,
           fogDensity: configuration.fogDensity,
+          enableGodRays: configuration.enableGodRays,
+          enableVolumetricFog: configuration.enableVolumetricFog,
           ...(configuration.startPosition === undefined ? {} : { startPosition: configuration.startPosition }),
           ...(configuration.endPosition === undefined ? {} : { endPosition: configuration.endPosition }),
           ...(configuration.startLookAt === undefined ? {} : { startLookAt: configuration.startLookAt }),
           ...(configuration.endLookAt === undefined ? {} : { endLookAt: configuration.endLookAt }),
-          ...(configuration.globePins === undefined ? {} : { globePins: configuration.globePins })
+          ...(configuration.globePins === undefined ? {} : { globePins: configuration.globePins }),
+          ...(acts === undefined ? {} : { acts })
         });
         try {
           return structuredToolResult({
+            ...(recipeId === undefined ? {} : { recipeId }),
             configuration,
             scene: {
               preset: rig.preset,
@@ -210,6 +310,27 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         } finally {
           rig.dispose();
         }
+      }
+      case "probe_video": {
+        const configuration = probeVideoSchema.parse(request.params.arguments ?? {});
+        const result = await probeVideo(configuration.filePath);
+        return structuredToolResult({ ...result });
+      }
+      case "extract_video_frames": {
+        const configuration = extractVideoFramesSchema.parse(request.params.arguments ?? {});
+        const frames = await extractVideoFrames({
+          filePath: configuration.filePath,
+          ...(configuration.startSeconds === undefined ? {} : { startSeconds: configuration.startSeconds }),
+          ...(configuration.endSeconds === undefined ? {} : { endSeconds: configuration.endSeconds }),
+          ...(configuration.maxFrames === undefined ? {} : { maxFrames: configuration.maxFrames }),
+          ...(configuration.width === undefined ? {} : { width: configuration.width })
+        });
+        return {
+          content: frames.flatMap((frame) => [
+            { type: "text" as const, text: `Frame at ${frame.timestampSeconds.toFixed(1)}s` },
+            { type: "image" as const, data: frame.dataBase64, mimeType: frame.mimeType }
+          ])
+        };
       }
       default:
         return {
@@ -230,24 +351,123 @@ function structuredToolResult(value: Record<string, unknown>) {
   };
 }
 
-function createShowcaseSnippet(configuration: ProductShowcaseInput): { html: string; typescript: string } {
+function mergeRecipeOverrides(
+  defaults: object,
+  parsedOverrides: object,
+  rawInput: unknown
+): object {
+  const merged = { ...defaults };
+  if (typeof rawInput !== "object" || rawInput === null) return merged;
+
+  for (const key of Object.keys(parsedOverrides)) {
+    if (Object.hasOwn(rawInput, key)) {
+      Object.assign(merged, { [key]: Reflect.get(parsedOverrides, key) });
+    }
+  }
+  return merged;
+}
+
+function resolveProductShowcaseRecipe(
+  recipeId: string,
+  parsedOptions: ProductShowcaseOptionsInput,
+  rawInput: unknown
+): ProductShowcaseOptionsInput {
+  const recipe = getRecipeById(recipeId);
+  if (!recipe) throw new RangeError(`Unknown visual recipe: ${recipeId}`);
+  if (recipe.id !== "studio-hardware-showcase") {
+    throw new TypeError(`Recipe ${recipeId} cannot generate a product showcase.`);
+  }
+  if (!recipe.compatibleTargets.includes(parsedOptions.target)) {
+    throw new TypeError(`Recipe ${recipeId} is not compatible with target ${parsedOptions.target}.`);
+  }
+
+  const resolved = productShowcaseSchema.parse(
+    mergeRecipeOverrides(
+      recipe.configurations[parsedOptions.target].arguments,
+      parsedOptions,
+      rawInput
+    )
+  );
+  const { recipeId: _recipeId, ...options } = resolved;
+  return options;
+}
+
+function resolveScrollCameraRecipe(
+  recipeId: string,
+  parsedOptions: ScrollCameraOptionsInput,
+  rawInput: unknown
+): ScrollCameraOptionsInput {
+  const recipe = getRecipeById(recipeId);
+  if (!recipe) throw new RangeError(`Unknown visual recipe: ${recipeId}`);
+  if (recipe.id !== "earth-odyssey-scrollytelling") {
+    throw new TypeError(`Recipe ${recipeId} cannot generate a scroll camera scene.`);
+  }
+  if (!recipe.compatibleTargets.includes(parsedOptions.target)) {
+    throw new TypeError(`Recipe ${recipeId} is not compatible with target ${parsedOptions.target}.`);
+  }
+
+  const resolved = scrollCameraSchema.parse(
+    mergeRecipeOverrides(
+      recipe.configurations[parsedOptions.target].arguments,
+      parsedOptions,
+      rawInput
+    )
+  );
+  const { recipeId: _recipeId, ...options } = resolved;
+  return options;
+}
+
+function createShowcaseSnippet(configuration: ProductShowcaseOptionsInput): { html: string; typescript: string } {
   const options = JSON.stringify(configuration, null, 2);
   return {
-    html: `<main id="showcase-viewport" style="position:relative;width:100%;height:100vh;overflow:hidden"><canvas id="showcase-canvas" style="position:absolute;inset:0;width:100%;height:100%"></canvas><div id="showcase-hotspots" style="position:absolute;inset:0;pointer-events:none"></div></main>`,
-    typescript: `import { WebGLRenderer, Mesh, MeshStandardMaterial } from "three";
+    html: `<main id="showcase-viewport" style="position:relative;width:100%;height:100vh;overflow:hidden;touch-action:none;cursor:grab"><canvas id="showcase-canvas" style="position:absolute;inset:0;width:100%;height:100%"></canvas><div id="showcase-hotspots" style="position:absolute;inset:0;pointer-events:none"></div></main>`,
+    typescript: `import { FogExp2, WebGLRenderer } from "three";
 import { getRecommendedPixelRatio } from "herramienta-pro-generar-recursos/core";
 import { createProductShowcase, mountHotspotCards } from "herramienta-pro-generar-recursos/3d-asset-studio";
+import type { ProductShowcaseOptions } from "herramienta-pro-generar-recursos/3d-asset-studio";
+import { createGodRaysRig, createVolumetricFogLayer } from "herramienta-pro-generar-recursos/atmosphere-shaders";
 
-const configuration = ${options} as const;
+const configuration = ${options} satisfies ProductShowcaseOptions;
 const viewport = document.querySelector<HTMLElement>("#showcase-viewport")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#showcase-canvas")!;
 const hotspotContainer = document.querySelector<HTMLElement>("#showcase-hotspots")!;
-const showcase = createProductShowcase(configuration);
+const { enableGodRays, enableVolumetricFog, ...showcaseOptions } = configuration;
+const showcase = createProductShowcase({
+  ...showcaseOptions,
+  enableGodRays: false,
+  enableVolumetricFog: false
+});
+const godRays = enableGodRays ? createGodRaysRig({ target: configuration.target }) : null;
+const fogLayer = enableVolumetricFog ? createVolumetricFogLayer({ target: configuration.target }) : null;
+if (godRays) showcase.scene.add(godRays.group);
+if (fogLayer) showcase.scene.add(fogLayer.group);
 const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(getRecommendedPixelRatio(configuration.target));
 const hotspots = mountHotspotCards(showcase, hotspotContainer);
 let previousTime = 0;
+let elapsedSeconds = 0;
 let frame = 0;
+let activePointerId = -1;
+let dragStartX = 0;
+let dragStartProgress = 0;
+
+function handlePointerDown(event: PointerEvent): void {
+  activePointerId = event.pointerId;
+  dragStartX = event.clientX;
+  dragStartProgress = showcase.getRotationProgress();
+  viewport.setPointerCapture(event.pointerId);
+}
+
+function handlePointerMove(event: PointerEvent): void {
+  if (event.pointerId !== activePointerId || viewport.clientWidth === 0) return;
+  showcase.setScrollRotation(
+    dragStartProgress + (event.clientX - dragStartX) / viewport.clientWidth
+  );
+}
+
+function handlePointerEnd(event: PointerEvent): void {
+  if (event.pointerId === activePointerId) activePointerId = -1;
+}
 
 function resize(): void {
   const bounds = viewport.getBoundingClientRect();
@@ -260,7 +480,13 @@ function resize(): void {
 function render(time: number): void {
   const dt = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, 0.1);
   previousTime = time;
+  elapsedSeconds += dt;
   showcase.update(dt);
+  godRays?.update(elapsedSeconds, showcase.camera);
+  fogLayer?.update(showcase.getRotationProgress(), elapsedSeconds);
+  if (fogLayer && showcase.scene.fog instanceof FogExp2) {
+    fogLayer.setAtmosphere(showcase.scene.fog.color, showcase.scene.fog.density);
+  }
   hotspots.update();
   renderer.render(showcase.scene, showcase.camera);
   frame = requestAnimationFrame(render);
@@ -268,44 +494,72 @@ function render(time: number): void {
 
 resize();
 window.addEventListener("resize", resize);
+viewport.addEventListener("pointerdown", handlePointerDown);
+viewport.addEventListener("pointermove", handlePointerMove);
+viewport.addEventListener("pointerup", handlePointerEnd);
+viewport.addEventListener("pointercancel", handlePointerEnd);
 frame = requestAnimationFrame(render);
 
 export function dispose(): void {
   cancelAnimationFrame(frame);
   window.removeEventListener("resize", resize);
+  viewport.removeEventListener("pointerdown", handlePointerDown);
+  viewport.removeEventListener("pointermove", handlePointerMove);
+  viewport.removeEventListener("pointerup", handlePointerEnd);
+  viewport.removeEventListener("pointercancel", handlePointerEnd);
   hotspots.dispose();
+  godRays?.dispose();
+  fogLayer?.dispose();
   showcase.dispose();
   renderer.dispose();
 }`
   };
 }
 
-function createScrollSnippet(configuration: ScrollCameraInput): { html: string; typescript: string } {
+function createScrollSnippet(configuration: ScrollCameraOptionsInput): { html: string; typescript: string } {
   const options = JSON.stringify(configuration, null, 2);
   return {
-    html: `<main id="scroll-scene" style="position:relative;height:100vh;overflow-y:auto"><canvas id="scroll-canvas" style="position:fixed;inset:0;width:100%;height:100vh;pointer-events:none"></canvas><div id="globe-pins" style="position:fixed;inset:0;pointer-events:none"></div><div id="scroll-content" style="position:relative;z-index:1;min-height:220vh;display:grid;align-content:space-around;padding:8vh 8vw"><h1>Terrain to orbit</h1><p>Scroll to travel through the atmosphere.</p><h2>Orbital view</h2></div></main>`,
-    typescript: `import { WebGLRenderer } from "three";
+    html: `<main id="scroll-scene" style="position:relative;height:100vh;overflow-y:auto"><canvas id="scroll-canvas" style="position:fixed;inset:0;width:100%;height:100vh;pointer-events:none"></canvas><div id="globe-pins" style="position:fixed;inset:0;pointer-events:none"></div><div id="scroll-content" style="position:relative;z-index:1;min-height:420vh;display:grid;align-content:space-around;padding:8vh 8vw"><section><h1>Across the sea</h1><p>Begin the journey at the edge of the world.</p></section><section><h2>Into the clouds</h2><p>Rise through the atmosphere.</p></section><section><h2>One living planet</h2><p>Discover the Earth from orbit.</p></section><section><h2>Back to the forest</h2><p>Follow the light back to the ground.</p></section></div></main>`,
+    typescript: `import { FogExp2, WebGLRenderer } from "three";
 import { getRecommendedPixelRatio } from "herramienta-pro-generar-recursos/core";
 import { createScrollCameraRig, mountGlobePins } from "herramienta-pro-generar-recursos/scroll-camera-rig";
+import type { ScrollCameraRigOptions } from "herramienta-pro-generar-recursos/scroll-camera-rig";
+import { createGodRaysRig, createVolumetricFogLayer } from "herramienta-pro-generar-recursos/atmosphere-shaders";
 
-const configuration = ${options} as const;
+const configuration = ${options} satisfies ScrollCameraRigOptions;
 const viewport = document.querySelector<HTMLElement>("#scroll-scene")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#scroll-canvas")!;
 const scrollContent = document.querySelector<HTMLElement>("#scroll-content")!;
 const pinContainer = document.querySelector<HTMLElement>("#globe-pins")!;
-const rig = createScrollCameraRig(configuration);
+const { enableGodRays, enableVolumetricFog, ...rigOptions } = configuration;
+const rig = createScrollCameraRig({
+  ...rigOptions,
+  enableGodRays: false,
+  enableVolumetricFog: false
+});
+const godRays = enableGodRays ? createGodRaysRig({ target: configuration.target }) : null;
+const fogLayer = enableVolumetricFog ? createVolumetricFogLayer({ target: configuration.target }) : null;
+if (godRays) rig.scene.add(godRays.group);
+if (fogLayer) rig.scene.add(fogLayer.group);
 const pinOverlay = rig.globe ? mountGlobePins(rig, pinContainer) : null;
 const renderer = new WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(getRecommendedPixelRatio(configuration.target));
 let previousTime = 0;
+let elapsedSeconds = 0;
 let frame = 0;
 
 function render(time: number): void {
   const dt = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, 0.1);
   previousTime = time;
+  elapsedSeconds += dt;
   const travel = scrollContent.scrollHeight - viewport.clientHeight;
   const progress = travel > 0 ? viewport.scrollTop / travel : 0;
   rig.update(progress, dt);
+  godRays?.update(elapsedSeconds, rig.camera);
+  fogLayer?.update(progress, elapsedSeconds);
+  if (fogLayer && rig.scene.fog instanceof FogExp2) {
+    fogLayer.setAtmosphere(rig.scene.fog.color, rig.scene.fog.density);
+  }
   pinOverlay?.update();
   renderer.render(rig.scene, rig.camera);
   frame = requestAnimationFrame(render);
@@ -327,6 +581,8 @@ export function dispose(): void {
   cancelAnimationFrame(frame);
   window.removeEventListener("resize", resize);
   pinOverlay?.dispose();
+  godRays?.dispose();
+  fogLayer?.dispose();
   rig.dispose();
   renderer.dispose();
 }`

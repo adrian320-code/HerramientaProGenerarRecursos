@@ -23,6 +23,11 @@ interface VisualRecipeBase {
 
 export interface ProductShowcaseRecipe extends VisualRecipeBase {
   id: "studio-hardware-showcase";
+  lightingStates: readonly {
+    id: "crimson-stage" | "obsidian-stage" | "studio-white-stage";
+    theme: "dark-crimson" | "dark-cyan" | "light-studio";
+    fogDensity: number;
+  }[];
   configurations: Record<
     RenderTarget,
     RecipeToolCall<
@@ -60,27 +65,25 @@ export type VisualRecipe =
   | LiquidTransitionRecipe;
 
 const hardwareShowcaseOptions: Omit<ProductShowcaseOptions, "target"> = {
-  theme: "dark-cyan",
-  products: [{
-    id: "gpu",
-    name: "Graphics card",
-    color: "#263746",
-    rimColor: "#38bdf8",
-    theme: "dark-cyan"
-  }],
+  theme: "dark-crimson",
+  products: [
+    { id: "gpu", name: "GPU", color: "#263746", rimColor: "#ff3d57", theme: "dark-crimson" },
+    { id: "cpu", name: "CPU", color: "#1c2431", rimColor: "#38bdf8", theme: "dark-cyan" },
+    { id: "peripheral", name: "Periférico", color: "#d4d4d4", rimColor: "#111111", theme: "light-studio" }
+  ],
   productColor: "#263746",
-  rimLightColor: "#38bdf8",
+  rimLightColor: "#ff3d57",
   lightIntensity: 2.4,
   addReflectiveFloor: true,
   addAmbientFog: true,
-  fogColor: "#101827",
-  fogDensity: 0.035,
+  fogColor: "#180d17",
+  fogDensity: 0.008,
   hotspots: [
-    { id: "cooling", label: "Cooling system", position: [0.7, 0.35, 0.35] },
-    { id: "power", label: "Power connectors", position: [-0.65, -0.2, 0.4] }
+    { id: "cooling", label: "Sistema de refrigeración", position: [0.7, 0.35, 0.35] },
+    { id: "power", label: "Conectores de alimentación", position: [-0.65, -0.2, 0.4] }
   ],
-  enableGodRays: true,
-  enableVolumetricFog: true
+  enableGodRays: false,
+  enableVolumetricFog: false
 };
 
 const earthActs: NonNullable<ScrollCameraRigOptions["acts"]> = [
@@ -162,10 +165,15 @@ export const VISUAL_RECIPES: readonly VisualRecipe[] = [
   {
     id: "studio-hardware-showcase",
     title: "Studio Hardware Showcase",
-    description: "Estudio de producto 3D con rim lights, reflejo, hotspots para acercamiento y giro de 360 grados.",
+    description: "Hub de tres productos, salas carmesí/obsidiana/blanca, giro de producto, tipografía editorial y niebla mínima.",
     compatibleTargets: ["web", "mobile"],
-    shaderPreset: { godRays: true, volumetricFog: true },
+    shaderPreset: { godRays: false, volumetricFog: false },
     drawCallBudget: { web: 32, mobile: 24 },
+    lightingStates: [
+      { id: "crimson-stage", theme: "dark-crimson", fogDensity: 0.008 },
+      { id: "obsidian-stage", theme: "dark-cyan", fogDensity: 0.004 },
+      { id: "studio-white-stage", theme: "light-studio", fogDensity: 0.002 }
+    ],
     configurations: {
       web: {
         name: "generate_3d_product_showcase",

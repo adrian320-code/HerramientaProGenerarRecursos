@@ -16,6 +16,9 @@
 - No instancies `new Vector3()`, `new Matrix4()` ni `new Color()` dentro de bucles `update()` o `requestAnimationFrame`; reutiliza instancias preasignadas.
 - Todo módulo Three.js debe exponer `dispose()` para liberar sus geometrías, materiales y texturas de GPU.
 - En `target: "mobile"` no uses `MeshPhysicalMaterial` ni sombras dinámicas costosas; usa `MeshStandardMaterial` y geometrías de baja subdivisión.
+- Para generar un modelo `.glb` a partir de una imagen, analiza y modela sus piezas por separado; usa subdivisiones suficientes con `shade_smooth`, biseles `BEVEL` moderados y materiales PBR con mapas procedurales empaquetados de color, rugosidad, metalicidad y relieve. Añade emisión solo a las superficies que realmente iluminan (por ejemplo, LED).
+- Prioriza la fidelidad visual dentro del presupuesto de 24 000 triángulos para `web` y 14 000 para `mobile`. Genera mediante `generate_glb_with_blender` con una receta declarativa validada de `materials` y `parts`; no envíes scripts Python arbitrarios al servidor MCP.
+- Blender se ejecuta en segundo plano desde `BLENDER_PATH` (entorno o `.env`), con fallback a Blender 5.3 y luego a `PATH`. El GLB final se guarda en `playground/public/` y se optimiza antes de devolverlo.
 - No escribas logs ordinarios a stdout desde el servidor MCP stdio.
 - Evita añadir dependencias cuando una API del proyecto existente resuelva el caso.
 
@@ -25,4 +28,4 @@
 - `npm run dev:playground`: inicia la previsualización local Vite.
 - `npm run mcp`: inicia el servidor MCP compilado.
 
-Al añadir una herramienta MCP, actualiza el listado, el manejador de ejecución y la documentación pertinente.
+Al añadir una herramienta MCP, actualiza el listado, el manejador de ejecución y la documentación pertinente. La función interna de Blender puede recibir un script generado por código confiable; la herramienta MCP acepta únicamente la receta de geometría/materiales validada para evitar ejecución de Python arbitrario desde clientes MCP.

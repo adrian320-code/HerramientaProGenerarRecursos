@@ -1,130 +1,339 @@
 <!doctype html>
-<html lang="es">
+<html lang="en" data-theme="crimson">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b1120" />
-    <title>Demo Integrada · Recursos Visual Lab</title>
+    <meta name="theme-color" content="#11090d" />
+    <title>Hardware Studio · Interactive Showcase</title>
     <style>
-      :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e5eaf2;background:#0b1120;font-synthesis:none;text-rendering:optimizeLegibility}
-      *{box-sizing:border-box}
-      html{scroll-behavior:smooth}
-      body{margin:0;min-width:320px;background:radial-gradient(ellipse at 50% 0,#17273a 0,transparent 42%),#0b1120}
-      button,a{font:inherit}
-      button{color:inherit}
-      .demo-content{width:min(1280px,100%);margin:0 auto;padding:0 32px 80px;opacity:0;transition:opacity .5s ease}
-      body.is-covered .demo-content{opacity:1}
-      .demo-header{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:76px;border-bottom:1px solid #253247}
-      .demo-brand{display:flex;align-items:center;gap:11px;color:#e8f4f4;text-decoration:none;font-weight:800;letter-spacing:.13em}
-      .demo-brand-mark{display:grid;width:36px;height:36px;place-items:center;border:1px solid #4de0d5;border-radius:11px;color:#69eee4}
-      .demo-back{color:#93a6bc;font-size:.8rem;text-decoration:none}
-      .demo-section{padding:70px 0}
-      .demo-eyebrow{margin:0 0 12px;color:#61dad3;font-size:.66rem;font-weight:750;letter-spacing:.2em}
-      h1,h2,p{margin-top:0}
-      h1{max-width:760px;margin-bottom:12px;color:#f5f8fc;font-size:clamp(2.4rem,6vw,5rem);letter-spacing:-.065em;line-height:.98}
-      h2{color:#f2f6fb;font-size:clamp(1.7rem,3vw,2.7rem);letter-spacing:-.045em}
-      .demo-lead{max-width:680px;color:#92a1b5;font-size:1rem;line-height:1.75}
-      .product-picker{display:flex;flex-wrap:wrap;gap:9px;margin:27px 0 17px}
-      .product-button{min-height:39px;padding:0 15px;border:1px solid #34465c;border-radius:999px;background:#111c2c;color:#b8c5d5;cursor:pointer;font-size:.76rem;transition:background .2s,border-color .2s,color .2s}
-      .product-button[aria-pressed=true]{border-color:#59d8d1;background:#173036;color:#d4fffa}
-      .hero-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,.6fr);gap:18px;align-items:stretch}
-      .product-stage,.camera-stage{position:relative;min-width:0;min-height:520px;overflow:hidden;border:1px solid #2c3c51;border-radius:20px;background:radial-gradient(ellipse at 50% 70%,#1c3445 0,#101a2b 53%,#090f19 100%)}
-      .product-stage canvas,.camera-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
-      .hotspot-layer,.pin-layer{position:absolute;z-index:2;inset:0;pointer-events:none}
-      .hotspot-layer .product-hotspot{pointer-events:auto!important}
-      .product-stage.is-switching:after{position:absolute;z-index:4;inset:0;border-top:1px solid #b9fff4;background:repeating-linear-gradient(180deg,transparent 0 7px,#7af6e62a 8px 10px,transparent 11px 17px);content:"";pointer-events:none;animation:slice-glitch .44s steps(2,end) both}
-      @keyframes slice-glitch{0%{opacity:0;clip-path:inset(48% 0 48%);transform:translateX(-1.5%)}22%{opacity:.9;clip-path:inset(15% 0 63%);transform:translateX(1.2%)}52%{opacity:.72;clip-path:inset(58% 0 18%);transform:translateX(-.6%)}100%{opacity:0;clip-path:inset(100% 0 0);transform:translateX(0)}}
-      .demo-performance{position:fixed;top:17px;right:20px;z-index:20;display:flex;gap:10px;align-items:center;padding:9px 13px;border:1px solid #3b5064;border-radius:10px;background:#08111de8;color:#a8b7c8;font-size:.68rem;font-variant-numeric:tabular-nums;backdrop-filter:blur(10px)}
-      .demo-performance strong{color:#c7f7e9}
-      .demo-live-dot{width:7px;height:7px;border-radius:50%;background:#50d7aa;box-shadow:0 0 10px #50d7aa88}
-      .stage-caption{position:absolute;bottom:15px;left:17px;z-index:3;color:#8190a4;font-size:.6rem;letter-spacing:.14em;pointer-events:none}
-      .product-info{display:flex;flex-direction:column;justify-content:center;padding:28px;border:1px solid #27374c;border-radius:18px;background:linear-gradient(155deg,#121d2d,#0c1421)}
-      .product-info h2{margin-bottom:10px}
-      .product-info p{color:#93a1b4;font-size:.85rem;line-height:1.7}
-      .product-info .product-spec{margin-top:16px;padding-top:16px;border-top:1px solid #263449;color:#75dcd5;font-size:.68rem;letter-spacing:.13em}
-      .camera-section{padding-top:35px}
-      .camera-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:16px}
-      .camera-stage{min-height:500px}
-      .pin-layer .globe-pin{pointer-events:auto!important}
-      .globe-pin{padding:6px 10px;border:1px solid #75d9e8;border-radius:999px;background:#0b1c2beF;color:#ecfeff;box-shadow:0 3px 18px #42c8e855;cursor:pointer;font-size:.7rem;white-space:nowrap}
-      .globe-pin:focus-visible{outline:2px solid #7df5e8;outline-offset:3px}
-      .camera-story{height:500px;overflow-y:auto;overscroll-behavior:contain;border:1px solid #2c3c51;border-radius:18px;background:linear-gradient(180deg,#121e2c,#0c1522);scrollbar-color:#40536a #111b29;scrollbar-width:thin}
-      .story-card{display:flex;min-height:490px;flex-direction:column;justify-content:center;padding:34px}
-      .story-card+.story-card{border-top:1px solid #25344a}
-      .story-card span{color:#52d9d0;font-size:.62rem;letter-spacing:.18em}
-      .story-card h3{margin:16px 0 9px;color:#eaf1f7;font-size:1.5rem;letter-spacing:-.035em}
-      .story-card p{max-width:330px;margin:0;color:#8e9db1;font-size:.83rem;line-height:1.7}
-      .camera-progress{position:absolute;right:20px;bottom:50px;left:20px;height:3px;border-radius:4px;background:#ffffff30}
-      .camera-progress span{display:block;width:100%;height:100%;transform:scaleX(0);transform-origin:left;background:#51d9d0;box-shadow:0 0 12px #51d9d088}
-      .camera-label{position:absolute;right:20px;bottom:19px;left:20px;display:flex;justify-content:space-between;color:#9eb0c4;font-size:.6rem;letter-spacing:.14em}
-      .pin-feedback{min-height:22px;margin:12px 2px;color:#74ddd5;font-size:.76rem}
-      .demo-footer{padding:24px 0;border-top:1px solid #253247;color:#728198;font-size:.68rem}
-      .liquid-cover{position:fixed;inset:0;z-index:50;width:100%;height:100%;border:0;opacity:1;transition:opacity .4s ease}
-      .liquid-cover.is-dismissed{opacity:0;pointer-events:none}
-      @media(max-width:850px){.hero-grid,.camera-grid{grid-template-columns:1fr}.product-info{min-height:230px}.camera-stage,.camera-story{min-height:420px;height:420px}.story-card{min-height:410px}}
-      @media(max-width:560px){.demo-content{padding:0 14px 48px}.demo-header{min-height:66px}.demo-section{padding:48px 0}.product-stage{min-height:410px}.camera-stage{min-height:360px}.camera-story{height:360px;min-height:360px}.story-card{min-height:350px;padding:24px}.demo-performance{top:9px;right:9px;padding:7px 9px;font-size:.6rem}.demo-performance .demo-calls-label{display:none}.demo-brand{font-size:.76rem}}
-      @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.demo-content{transition:none}.product-stage.is-switching:after{animation-duration:1ms}}
+      :root {
+        color-scheme: dark;
+        --page: #09090c;
+        --surface: #111116;
+        --surface-raised: #19191f;
+        --ink: #f5f4f2;
+        --muted: #9c9aa0;
+        --line: #333137;
+        --accent: #ff3d57;
+        --accent-soft: rgba(255, 61, 87, .3);
+        --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+        font-family: Inter, "Segoe UI", sans-serif;
+        background: var(--page);
+        color: var(--ink);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      html[data-theme="white"] {
+        color-scheme: light;
+        --page: #efefef;
+        --surface: #f8f8f8;
+        --surface-raised: #fff;
+        --ink: #111;
+        --muted: #555;
+        --line: #c7c7c7;
+        --accent: #111;
+        --accent-soft: rgba(17, 17, 17, .18);
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        overflow-x: hidden;
+        background:
+          radial-gradient(ellipse at 50% -18%, var(--accent-soft), transparent 49%),
+          var(--page);
+        color: var(--ink);
+        transition: background-color .65s ease, color .4s ease;
+      }
+
+      button, a { color: inherit; font: inherit; }
+      button:focus-visible, a:focus-visible, [contenteditable="true"]:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      .shell { width: min(1440px, 100%); margin: 0 auto; padding: 0 clamp(16px, 3.2vw, 48px) 25px; }
+      .topbar { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); }
+      .brand { display: flex; align-items: center; gap: 11px; color: var(--ink); font-size: .73rem; font-weight: 850; letter-spacing: .16em; text-decoration: none; }
+      .brand-mark { display: grid; width: 35px; height: 35px; place-items: center; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font-family: var(--mono); font-size: .68rem; }
+      .top-meta, .eyebrow, .stage-meta, .product-index, .room-index { color: var(--muted); font: 700 .62rem/1.5 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+      .top-actions { display: flex; align-items: center; gap: 9px; }
+      .top-link { color: var(--muted); font-size: .72rem; text-decoration: none; }
+      .icon-button, .share-button, .room-button, .select-button {
+        min-height: 38px;
+        padding: 0 14px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--ink);
+        cursor: pointer;
+        font-size: .68rem;
+        font-weight: 800;
+        letter-spacing: .07em;
+        text-transform: uppercase;
+        transition: transform .2s ease, border-color .2s ease, background .3s ease, color .3s ease;
+      }
+      .icon-button:hover, .share-button:hover, .room-button:hover, .select-button:hover { transform: translateY(-2px); border-color: var(--accent); }
+      .eyebrow { margin: 0 0 14px; color: var(--accent); }
+      h1 { margin: 0; font-size: clamp(2.2rem, 7vw, 6.8rem); line-height: .87; letter-spacing: -.075em; font-weight: 850; text-transform: uppercase; }
+      .intro { padding: clamp(40px, 7vh, 82px) 0 22px; }
+      .intro-line { display: flex; align-items: end; justify-content: space-between; gap: 24px; }
+      .intro-copy { max-width: 340px; margin: 0 0 4px; color: var(--muted); font-size: .78rem; line-height: 1.65; }
+
+      .product-stage {
+        --room-glow: rgba(255, 43, 68, .18);
+        position: relative;
+        isolation: isolate;
+        min-height: clamp(450px, 68vh, 690px);
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background:
+          radial-gradient(ellipse at 50% 77%, var(--room-glow), transparent 43%),
+          linear-gradient(180deg, #121014, #0b0a0d 74%, #09090c);
+        transition: background .7s ease, border-color .5s ease;
+      }
+
+      .product-stage::before, .product-stage::after { position: absolute; z-index: 0; content: ""; pointer-events: none; }
+      .product-stage[data-scene="hub"]::before {
+        inset: 3% 45% 13%;
+        background: linear-gradient(180deg, transparent, rgba(255, 24, 57, .38) 46%, rgba(255, 63, 83, .11), transparent);
+        filter: blur(17px);
+        animation: column-breathe 4.5s ease-in-out infinite;
+      }
+      .product-stage[data-scene="gpu"] { --room-glow: rgba(255, 28, 54, .23); }
+      .product-stage[data-scene="gpu"]::before {
+        inset: 0;
+        opacity: .8;
+        background: repeating-linear-gradient(90deg, transparent 0 12%, rgba(255, 20, 45, .05) 12.2%, transparent 12.5% 21%, rgba(255, 22, 48, .19) 21.3%, transparent 21.8% 35%);
+        -webkit-mask-image: linear-gradient(180deg, #000 0, transparent 86%);
+        mask-image: linear-gradient(180deg, #000 0, transparent 86%);
+      }
+      .product-stage[data-scene="cpu"] {
+        --room-glow: rgba(70, 105, 150, .13);
+        background: radial-gradient(ellipse at 50% 75%, #17202a, #08090d 68%);
+      }
+      .product-stage[data-scene="peripheral"] {
+        --room-glow: rgba(255, 255, 255, .26);
+        border-color: #bbb;
+        background: radial-gradient(ellipse at 50% 74%, #fff 0, #e8e8e8 51%, #efefef 100%);
+      }
+      .product-stage[data-scene="peripheral"]::before {
+        inset: auto 0 0;
+        height: 27%;
+        background: linear-gradient(180deg, transparent, rgba(20, 20, 20, .09));
+      }
+
+      .wall-copy {
+        position: absolute;
+        z-index: 0;
+        inset: 17% -16%;
+        display: none;
+        overflow: hidden;
+        color: rgba(226, 234, 239, .13);
+        font: 850 clamp(2.4rem, 8vw, 7.8rem)/.95 var(--mono);
+        letter-spacing: -.08em;
+        text-align: center;
+        word-break: break-all;
+        pointer-events: none;
+        user-select: none;
+      }
+      .product-stage[data-scene="cpu"] .wall-copy,
+      .product-stage[data-scene="peripheral"] .wall-copy { display: block; }
+      .product-stage[data-scene="peripheral"] .wall-copy { color: rgba(17, 17, 17, .09); }
+
+      .editable-wall {
+        position: absolute;
+        z-index: 1;
+        right: 20px;
+        bottom: 60px;
+        left: 20px;
+        display: none;
+        color: rgba(17, 17, 17, .82);
+        font: 850 clamp(1.7rem, 5vw, 4.3rem)/.95 var(--mono);
+        letter-spacing: -.055em;
+        text-align: center;
+        text-transform: uppercase;
+        cursor: text;
+        text-shadow: 0 1px rgba(255,255,255,.55);
+      }
+      .product-stage[data-scene="peripheral"] .editable-wall { display: block; }
+
+      .product-stage canvas { position: absolute; z-index: 2; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+      .product-stage .product-hotspot { z-index: 3; }
+      .product-stage:not([data-scene="gpu"]):not([data-scene="peripheral"]) .product-hotspot { display: none !important; }
+      .product-stage .product-hotspot { border-color: rgba(255, 87, 108, .7) !important; background: rgba(16, 8, 11, .88) !important; }
+      .product-stage[data-scene="peripheral"] .product-hotspot { border-color: rgba(17, 17, 17, .24) !important; background: rgba(255, 255, 255, .94) !important; color: #111 !important; }
+      .product-stage.is-glitching { animation: room-jolt .43s steps(2, end); }
+      .product-stage.is-glitching::after {
+        z-index: 5;
+        inset: 0;
+        opacity: .88;
+        background:
+          repeating-linear-gradient(180deg, transparent 0 8px, rgba(255,255,255,.16) 9px, transparent 11px 17px),
+          linear-gradient(90deg, rgba(255,0,55,.34), transparent 33%, rgba(0,225,255,.28));
+        clip-path: polygon(0 11%, 100% 4%, 100% 30%, 0 37%, 0 49%, 100% 44%, 100% 68%, 0 73%, 0 87%, 100% 80%, 100% 100%, 0 100%);
+        animation: glitch-slice .43s steps(2, end);
+      }
+
+      .stage-top, .stage-bottom, .room-copy, .hub-products, .hub-entry, .variant-picker, .room-controls, .share-button, .editable-hint {
+        position: absolute;
+        z-index: 3;
+      }
+      .stage-top { top: 20px; right: 22px; left: 22px; display: flex; justify-content: space-between; gap: 12px; }
+      .stage-meta { color: #b7b2b7; font-size: .58rem; }
+      .product-stage[data-scene="peripheral"] .stage-meta { color: #333; }
+      .stage-bottom { right: 22px; bottom: 19px; left: 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .stage-bottom .stage-meta { color: #aaa5aa; }
+      .product-stage[data-scene="peripheral"] .stage-bottom .stage-meta { color: #333; }
+      .room-copy { top: 24%; left: clamp(18px, 5vw, 68px); width: min(255px, 30%); pointer-events: none; }
+      .room-copy h2 { margin: 8px 0; font-size: clamp(1.15rem, 2.4vw, 2.1rem); line-height: .98; letter-spacing: -.06em; text-transform: uppercase; }
+      .room-copy p { margin: 0; color: #b3aeb3; font: 600 .65rem/1.6 var(--mono); }
+      .product-stage[data-scene="peripheral"] .room-copy p { color: #454545; }
+      .product-stage[data-scene="hub"] .room-copy { display: none; }
+      .tech-notes { position: absolute; right: clamp(18px, 5vw, 70px); bottom: 24%; width: min(235px, 27%); color: #ffa0ae; font: 700 .64rem/1.6 var(--mono); text-align: right; text-transform: uppercase; }
+      .product-stage[data-scene="gpu"] .tech-notes { animation: rgb-text 2.8s steps(2, end) infinite; }
+      .product-stage[data-scene="cpu"] .tech-notes { color: #c4d2df; }
+      .product-stage[data-scene="peripheral"] .tech-notes { color: #222; }
+      .product-stage[data-scene="hub"] .tech-notes { display: none; }
+      .hub-products { right: 24px; bottom: 74px; left: 24px; display: none; justify-content: space-between; pointer-events: none; }
+      .hub-product { min-width: 110px; color: rgba(245, 244, 242, .56); font: 700 .62rem/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+      .hub-product:nth-child(2) { text-align: center; }
+      .hub-product:last-child { text-align: right; }
+      .product-stage[data-scene="hub"] .hub-products { display: flex; }
+      .hub-entry { bottom: 19px; left: 50%; display: none; transform: translateX(-50%); }
+      .product-stage[data-scene="hub"] .hub-entry { display: block; }
+      .select-button { min-width: 238px; min-height: 43px; border-color: #ff536a; background: #e52241; color: #fff; box-shadow: 0 8px 30px rgba(255, 37, 66, .22); }
+      .select-button::after { content: "  ↗"; font-size: 1rem; }
+      .variant-picker { top: 68px; left: 22px; display: none; gap: 5px; }
+      .product-stage[data-scene="gpu"] .variant-picker { display: flex; }
+      .variant-button { padding: 6px 9px; border: 1px solid #6b3540; background: #140c10c9; color: #d3b5bb; cursor: pointer; font: 700 .55rem var(--mono); text-transform: uppercase; }
+      .variant-button[aria-pressed="true"] { border-color: #ff536a; color: white; }
+      .room-controls { top: 50%; right: 20px; left: 20px; display: none; justify-content: space-between; transform: translateY(-50%); pointer-events: none; }
+      .product-stage:not([data-scene="hub"]) .room-controls { display: flex; }
+      .room-button { width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%; background: #09090ccc; pointer-events: auto; }
+      .product-stage[data-scene="peripheral"] .room-button { background: #fff9; }
+      .share-button { right: 22px; bottom: 67px; display: none; border-color: #111; background: #111; color: #fff; }
+      .product-stage[data-scene="peripheral"] .share-button { display: block; }
+      .editable-hint { right: 22px; bottom: 24px; display: none; color: #555; font: 700 .56rem var(--mono); letter-spacing: .11em; }
+      .product-stage[data-scene="peripheral"] .editable-hint { display: block; }
+      .room-index { position: absolute; z-index: 3; right: 22px; top: 45px; color: #c9c4c8; }
+      .product-stage[data-scene="peripheral"] .room-index { color: #333; }
+      .product-stage[data-scene="hub"] .room-index { color: #b9b2b6; }
+      .share-status { position: absolute; z-index: 6; right: 22px; bottom: 110px; color: #333; font: 700 .58rem var(--mono); }
+      .stage-foot { display: flex; justify-content: space-between; gap: 18px; padding: 13px 2px 0; color: var(--muted); font: 700 .57rem/1.5 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+      .performance { position: fixed; z-index: 20; top: 13px; right: 14px; display: flex; align-items: center; gap: 9px; padding: 8px 11px; border: 1px solid #4b454b; border-radius: 5px; background: #09090cdc; color: #c8c0c6; font: 700 .58rem var(--mono); }
+      .performance strong { color: #fff; }
+      .performance-dot { width: 6px; height: 6px; border-radius: 50%; background: #55e3ae; box-shadow: 0 0 8px #55e3ae; }
+      .loading-message { position: absolute; z-index: 8; inset: 0; display: grid; place-items: center; padding: 20px; background: #0a0a0cf0; color: #fff; font: 700 .8rem/1.6 var(--mono); text-align: center; }
+      .loading-message[hidden] { display: none; }
+
+      @keyframes column-breathe { 0%,100% { opacity: .55; transform: scaleX(.78); } 50% { opacity: 1; transform: scaleX(1.08); } }
+      @keyframes rgb-text { 0%, 88%, 100% { text-shadow: 1px 0 #f43f5e, -1px 0 #38bdf8; transform: translateX(0); } 90% { text-shadow: 4px 0 #f43f5e, -4px 0 #38bdf8; transform: translateX(2px); } 94% { text-shadow: -3px 0 #f43f5e, 3px 0 #38bdf8; transform: translateX(-2px); } }
+      @keyframes room-jolt { 0%,100% { transform: translateX(0); filter: none; } 30% { transform: translateX(-4px); filter: saturate(1.8); } 70% { transform: translateX(3px); filter: hue-rotate(15deg); } }
+      @keyframes glitch-slice { 0% { opacity: 0; clip-path: inset(48% 0 48%); } 18% { opacity: 1; clip-path: inset(18% 0 61%); } 49% { opacity: .9; clip-path: inset(59% 0 19%); } 76% { opacity: .75; clip-path: inset(39% 0 38%); } 100% { opacity: 0; clip-path: inset(100% 0 0); } }
+      html.motion-paused *, html.motion-paused *::before, html.motion-paused *::after { animation-play-state: paused !important; }
+      @media(max-width:760px) {
+        .shell { padding-inline: 14px; }
+        .top-meta, .top-link { display: none; }
+        .intro-line { display: block; }
+        .intro-copy { margin-top: 16px; }
+        .product-stage { min-height: min(72vh, 650px); min-height: max(450px, min(72vh, 650px)); }
+        .room-copy { top: 15%; width: 36%; }
+        .tech-notes { right: 20px; bottom: 20%; width: 34%; font-size: .54rem; }
+        .hub-products { right: 14px; left: 14px; }
+        .hub-product { min-width: 78px; font-size: .52rem; }
+        .stage-top { left: 14px; right: 14px; }
+        .stage-bottom { left: 14px; right: 14px; }
+        .product-stage[data-scene="gpu"]::before { background-size: 62% 100%; background-position: center; }
+      }
+      @media(max-width:480px) {
+        .brand { font-size: .63rem; }
+        .product-stage { min-height: 590px; }
+        .room-copy { top: 13%; left: 16px; width: 42%; }
+        .room-copy p { font-size: .54rem; }
+        .stage-meta { font-size: .5rem; }
+        .variant-picker { top: 61px; left: 14px; }
+        .room-controls { right: 9px; left: 9px; }
+        .room-button { width: 34px; height: 34px; min-height: 34px; }
+        .performance { top: auto; right: 8px; bottom: 8px; }
+        .share-button { right: 14px; bottom: 63px; }
+        .editable-hint { right: 14px; bottom: 21px; }
+      }
+      @media(prefers-reduced-motion:reduce) {
+        *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      }
     </style>
   </head>
   <body>
-    <div class="demo-performance" aria-live="polite">
-      <span class="demo-live-dot"></span>
-      <strong data-demo-fps>-- FPS</strong>
-      <span class="demo-calls-label" data-demo-calls>-- draw calls</span>
+    <div class="performance" aria-live="polite">
+      <span class="performance-dot"></span>
+      <strong data-fps>-- FPS</strong>
+      <span data-draw-calls>-- CALLS</span>
     </div>
-    <main class="demo-content">
-      <header class="demo-header">
-        <a class="demo-brand" href="/" aria-label="Volver al playground">
-          <span class="demo-brand-mark">H</span>
-          <span>VISUAL LAB</span>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Back to playground">
+          <span class="brand-mark">H/W</span><span>HARDWARE STUDIO · TACNALAPTOP</span>
         </a>
-        <a class="demo-back" href="/">Volver al playground ↗</a>
+        <span class="top-meta">DIGITAL PRODUCT STORY · 03 OBJECTS</span>
+        <div class="top-actions">
+          <a class="top-link" href="/">Back to lab ↗</a>
+          <button class="icon-button" type="button" data-motion-toggle aria-pressed="true">MOTION ON</button>
+        </div>
       </header>
-      <section class="demo-section" aria-labelledby="hero-title">
-        <p class="demo-eyebrow">INTEGRACIÓN EN VIVO · WEBGL + SVG</p>
-        <h1 id="hero-title">Tres efectos.<br />Una experiencia.</h1>
-        <p class="demo-lead">Una entrada líquida revela una galería de productos con iluminación cinematográfica; el scroll lleva después a una escena orbital con pines interactivos.</p>
-        <div class="product-picker" role="group" aria-label="Seleccionar producto">
-          <button class="product-button" type="button" data-product="nova" aria-pressed="true">01 · Nova</button>
-          <button class="product-button" type="button" data-product="cylinder" aria-pressed="false">02 · Cylindro</button>
-          <button class="product-button" type="button" data-product="halo" aria-pressed="false">03 · Halo</button>
-        </div>
-        <div class="hero-grid">
-          <div class="product-stage" data-product-stage>
-            <canvas data-product-canvas aria-label="Modelo 3D del producto seleccionado"></canvas>
-            <div class="hotspot-layer" data-hotspot-layer></div>
-            <span class="stage-caption">SCROLL TO ROTATE · SELECT A DETAIL</span>
-          </div>
-          <aside class="product-info">
-            <p class="demo-eyebrow">PRODUCT SHOWCASE</p>
-            <h2 data-product-name>Nova</h2>
-            <p data-product-description>Carcasa facetada, acabado cerámico y una luz carmesí de estudio que realza sus bordes.</p>
-            <p class="product-spec">TEMA · <span data-product-theme> DARK CRIMSON</span></p>
-          </aside>
+
+      <section class="intro">
+        <p class="eyebrow">01 — SELECT · ROTATE · DISCOVER</p>
+        <div class="intro-line">
+          <h1>Hardware<br />in motion.</h1>
+          <p class="intro-copy">A three-object studio sequence. Choose a product in the lineup, then move through its lighting room and details.</p>
         </div>
       </section>
-      <section class="demo-section camera-section" aria-labelledby="orbit-title">
-        <p class="demo-eyebrow">SCROLL CAMERA RIG · CLOUDS TO ORBIT</p>
-        <h2 id="orbit-title">Del terreno a la órbita.</h2>
-        <p class="demo-lead">Desplázate dentro del relato para recorrer la trayectoria. Selecciona los pines visibles del globo para explorar sus ubicaciones.</p>
-        <div class="camera-grid">
-          <div class="camera-stage" data-camera-stage>
-            <canvas data-camera-canvas aria-label="Trayectoria 3D desde montaña hasta el globo"></canvas>
-            <div class="pin-layer" data-pin-layer></div>
-            <div class="camera-progress"><span data-camera-progress></span></div>
-            <div class="camera-label"><span data-camera-percent>00%</span><span>SCROLL TO EXPLORE</span></div>
-          </div>
-          <div class="camera-story" data-camera-story>
-            <article class="story-card"><span>01 — TERRAIN</span><h3>Sobre la superficie</h3><p>El viaje empieza entre formaciones montañosas low-poly y una iluminación rasante.</p></article>
-            <article class="story-card"><span>02 — ATMOSPHERE</span><h3>Atravesando nubes</h3><p>Las capas de nubes y la niebla envuelven la cámara antes de abrirse hacia el espacio.</p></article>
-            <article class="story-card"><span>03 — ORBIT</span><h3>Vista orbital</h3><p>El globo revela sus continentes y solo mantiene interactivos los pines de la cara visible.</p></article>
-          </div>
+
+      <section class="product-stage" data-product-stage data-scene="hub" aria-label="Interactive hardware product studio">
+        <canvas data-product-canvas aria-label="GPU, CPU and RGB headphones 3D models. Click a model to enter its room."></canvas>
+        <div class="wall-copy" data-wall-copy aria-hidden="true">HARDWARE<br />STUDIO<br />TACNA</div>
+        <div class="editable-wall" data-editable-wall contenteditable="true" role="textbox" aria-label="Type your name in the wall typography" spellcheck="false">YOUR NAME</div>
+        <div class="stage-top">
+          <span class="stage-meta">OBJECT VIEW / <span data-stage-product>PRODUCT LINEUP</span></span>
+          <span class="stage-meta" data-theme-label>CRIMSON HUB</span>
         </div>
-        <p class="pin-feedback" data-pin-feedback role="status">Prueba un pin cuando aparezca en la cara visible del planeta.</p>
+        <div class="room-index" data-room-index>00 / HUB</div>
+        <div class="room-copy">
+          <p class="eyebrow" data-room-kicker>CRIMSON STAGE · 01</p>
+          <h2 data-room-title>GPU / RED ROOM</h2>
+          <p data-room-description>Rotating hardware study under a vertical red light column.</p>
+        </div>
+        <div class="tech-notes" data-tech-notes aria-hidden="true">DUAL-FAN THERMAL ARRAY<br />PCI EXPRESS · HIGH AIRFLOW<br />ENGINEERED FOR COMPUTE</div>
+        <div class="hub-products" aria-hidden="true">
+          <span class="hub-product">02 / CPU<br />PROCESSOR CORE</span>
+          <span class="hub-product">01 / GPU<br />GRAPHICS ENGINE</span>
+          <span class="hub-product">03 / RGB HEADPHONES<br />MATERIAL STUDY</span>
+        </div>
+        <div class="variant-picker" role="group" aria-label="GPU model variant">
+          <button class="variant-button" type="button" data-gpu-variant="full" aria-pressed="true">Full size</button>
+          <button class="variant-button" type="button" data-gpu-variant="compact" aria-pressed="false">Compact</button>
+        </div>
+        <div class="room-controls" aria-label="Navigate product rooms">
+          <button class="room-button" type="button" data-previous-room aria-label="Previous product room">←</button>
+          <button class="room-button" type="button" data-next-room aria-label="Next product room">→</button>
+        </div>
+        <button class="select-button hub-entry" type="button" data-enter-product>SELECT A PRODUCT TO ENTER</button>
+        <button class="share-button" type="button" data-share>SHARE</button>
+        <span class="share-status" data-share-status role="status"></span>
+        <span class="editable-hint">CLICK THE TEXT AND TYPE YOUR NAME</span>
+        <div class="loading-message" data-loading role="status">LOADING GPU MODELS · PREPARING STUDIO</div>
       </section>
-      <footer class="demo-footer">Herramienta Pro · recursos ligeros para Web y WebView móvil.</footer>
+      <div class="stage-foot">
+        <span data-sequence-hint>Click a model or select a product, then enter the studio.</span>
+        <span>SCROLL / ARROWS TO MOVE BETWEEN ROOMS</span>
+      </div>
     </main>
-    <iframe class="liquid-cover" title="Transición líquida de entrada" sandbox="allow-scripts" data-liquid-cover></iframe>
     <script type="module" src="/showcase-demo.ts"></script>
   </body>
 </html>

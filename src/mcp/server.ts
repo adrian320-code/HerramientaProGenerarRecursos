@@ -13,6 +13,12 @@ import {
   createProductShowcase,
   optimizeGlbBuffer
 } from "../modules/3d-asset-studio/index.js";
+import {
+  createBlenderModelScript,
+  runBlenderHeadless
+} from "../modules/3d-asset-studio/blender-bridge.js";
+import type { BlenderModelSpec } from "../modules/3d-asset-studio/blender-bridge.js";
+import { RGB_HEADPHONES_MODEL } from "../modules/3d-asset-studio/headphones-rgb.js";
 import { generateLiquidLoader } from "../modules/liquid-loaders-ui/index.js";
 import { createScrollCameraRig } from "../modules/scroll-camera-rig/index.js";
 import { extractVideoFrames, probeVideo } from "../modules/video-inspector/index.js";
@@ -49,6 +55,7 @@ const hotspotSchema = z.object({
   id: z.string().min(1).max(80),
   label: z.string().min(1).max(120),
   position: z.tuple([z.number(), z.number(), z.number()]),
+  productId: z.string().min(1).max(80).optional(),
   visibleRange: z.tuple([
     z.number().min(0).max(1),
     z.number().min(0).max(1)
@@ -81,6 +88,48 @@ const productShowcaseSchema = z.object({
 }).strict();
 
 const vectorSchema = z.tuple([z.number(), z.number(), z.number()]);
+const blenderMaterialSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+  baseColor: z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/i),
+  roughness: z.number().finite().min(0).max(1),
+  metallic: z.number().finite().min(0).max(1),
+  pattern: z.enum([
+    "plain",
+    "carbon-fiber",
+    "leather",
+    "acoustic-mesh",
+    "brushed-metal",
+    "rgb-gradient"
+  ]).optional(),
+  emissionColor: z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/i).optional(),
+  emissionStrength: z.number().finite().min(0).max(10).optional()
+}).strict();
+const blenderPartSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+  name: z.string().min(1).max(120),
+  shape: z.enum(["box", "uv-sphere", "cylinder", "torus", "curve"]),
+  materialId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+  position: vectorSchema,
+  rotation: vectorSchema.optional(),
+  scale: vectorSchema.optional(),
+  points: z.array(vectorSchema).min(2).max(64).optional(),
+  curveRadius: z.number().finite().gt(0).max(2).optional(),
+  bevelWidth: z.number().finite().min(0).max(1).optional(),
+  bevelSegments: z.number().int().min(1).max(8).optional(),
+  smooth: z.boolean().optional()
+}).strict();
+const blenderModelSchema = z.object({
+  name: z.string().min(1).max(120),
+  materials: z.array(blenderMaterialSchema).min(1).max(32),
+  parts: z.array(blenderPartSchema).min(1).max(300)
+}).strict();
+const generateGlbWithBlenderSchema = z.object({
+  model: blenderModelSchema.default(RGB_HEADPHONES_MODEL),
+  outputGlbName: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/)
+    .default("headphones-rgb"),
+  target: targetSchema,
+  maxTriangles: z.number().int().min(100).max(24_000).optional()
+}).strict();
 const cameraActSchema = z.object({
   id: z.string().min(1).max(80),
   range: z.tuple([z.number().finite().min(0).max(1), z.number().finite().min(0).max(1)]),
@@ -168,6 +217,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       inputSchema: z.toJSONSchema(scrollCameraSchema, { io: "input" })
     },
     {
+      name: "generate_glb_with_blender",
+      description: "Genera un GLB headless desde piezas y materiales PBR declarativos validados; admite patrones de superficie, biseles, emisión y curvas. La herramienta MCP no acepta código Python arbitrario.",
+      inputSchema: z.toJSONSchema(generateGlbWithBlenderSchema, { io: "input" })
+    },
+    {
       name: "probe_video",
       description: "Inspecciona un video dentro del workspace y devuelve metadatos y timestamps de keyframes sugeridos.",
       inputSchema: z.toJSONSchema(probeVideoSchema, { io: "input" })
@@ -250,6 +304,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           id: item.id,
           label: item.label,
           position: item.position,
+          ...(item.productId === undefined ? {} : { productId: item.productId }),
           ...(item.visibleRange === undefined ? {} : { visibleRange: item.visibleRange })
         }));
         const showcase = createProductShowcase({
@@ -327,6 +382,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         } finally {
           rig.dispose();
         }
+      }
+      case "generate_glb_with_blender": {
+        const configuration = generateGlbWithBlenderSchema.parse(
+          request.params.arguments ?? {}
+        );
+        const model = configuration.model as BlenderModelSpec;
+        const result = await runBlenderHeadless({
+          pythonScript: createBlenderModelScript(model),
+          outputGlbName: configuration.outputGlbName,
+          target: configuration.target,
+          ...(configuration.maxTriangles === undefined
+            ? {}
+            : { maxTriangles: configuration.maxTriangles })
+        });
+        return structuredToolResult({
+          ...result,
+          modelName: model.name
+        });
       }
       case "probe_video": {
         const configuration = probeVideoSchema.parse(request.params.arguments ?? {});

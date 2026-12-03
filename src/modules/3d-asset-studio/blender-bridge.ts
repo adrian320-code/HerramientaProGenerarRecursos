@@ -1,0 +1,752 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { auditGlbBuffer, optimizeGlbBuffer } from "./index.js";
+import type { RenderTarget } from "../../core/runtime.js";
+
+export type BlenderSurfacePattern =
+  | "plain"
+  | "carbon-fiber"
+  | "leather"
+  | "acoustic-mesh"
+  | "brushed-metal"
+  | "rgb-gradient";
+
+export interface BlenderMaterialSpec {
+  id: string;
+  baseColor: string;
+  roughness: number;
+  metallic: number;
+  pattern?: BlenderSurfacePattern;
+  emissionColor?: string;
+  emissionStrength?: number;
+}
+
+export interface BlenderPartSpec {
+  id: string;
+  name: string;
+  shape: "box" | "uv-sphere" | "cylinder" | "torus" | "curve";
+  materialId: string;
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: [number, number, number];
+  points?: Array<[number, number, number]>;
+  curveRadius?: number;
+  bevelWidth?: number;
+  bevelSegments?: number;
+  smooth?: boolean;
+}
+
+export interface BlenderModelSpec {
+  name: string;
+  materials: BlenderMaterialSpec[];
+  parts: BlenderPartSpec[];
+}
+
+export interface RunBlenderHeadlessOptions {
+  pythonScript: string;
+  outputGlbName: string;
+  target: RenderTarget;
+  maxTriangles?: number;
+}
+
+export interface BlenderHeadlessResult {
+  filePath: string;
+  target: RenderTarget;
+  triangleBudget: number;
+  triangles: number;
+  bytes: number;
+}
+
+const FALLBACK_BLENDER_PATH =
+  "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe";
+const DEFAULT_TRIANGLE_BUDGET: Record<RenderTarget, number> = {
+  web: 24_000,
+  mobile: 14_000
+};
+const MAX_SCRIPT_LENGTH = 1_000_000;
+
+const BLENDER_POSTPROCESSING_SCRIPT = String.raw`
+import bpy
+import json
+import math
+import os
+from mathutils import Matrix, Vector
+
+OUTPUT_PATH = __OUTPUT_PATH__
+MAX_TRIANGLES = __MAX_TRIANGLES__
+
+def mesh_objects():
+    return [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+
+def total_triangles():
+    total = 0
+    for obj in mesh_objects():
+        obj.data.calc_loop_triangles()
+        total += len(obj.data.loop_triangles)
+    return total
+
+def apply_modifier(obj, modifier):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+def center_model_and_apply_transforms():
+    objects = mesh_objects()
+    if not objects:
+        raise RuntimeError("The Blender script did not create any mesh objects.")
+
+    corners = [
+        obj.matrix_world @ Vector(corner)
+        for obj in objects
+        for corner in obj.bound_box
+    ]
+    minimum = Vector((
+        min(point.x for point in corners),
+        min(point.y for point in corners),
+        min(point.z for point in corners),
+    ))
+    maximum = Vector((
+        max(point.x for point in corners),
+        max(point.y for point in corners),
+        max(point.z for point in corners),
+    ))
+    center = (minimum + maximum) * 0.5
+    offset = Matrix.Translation(-center)
+
+    for obj in objects:
+        obj.data.transform(obj.matrix_world)
+        obj.matrix_world = Matrix.Identity(4)
+        obj.data.transform(offset)
+        obj.data.update()
+
+def orient_y_up_model_for_blender():
+    axis_conversion = Matrix.Rotation(math.radians(90.0), 4, "X")
+    for obj in mesh_objects():
+        obj.matrix_world = axis_conversion @ obj.matrix_world
+
+def join_meshes_by_material():
+    groups = {}
+    for obj in mesh_objects():
+        material = obj.data.materials[0] if obj.data.materials else None
+        key = material.name if material else "unassigned"
+        groups.setdefault(key, []).append(obj)
+
+    for material_name, objects in groups.items():
+        if len(objects) < 2:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.object.join()
+        bpy.context.object.name = material_name + "_combined"
+
+def reduce_triangle_count():
+    before = total_triangles()
+    if before <= MAX_TRIANGLES:
+        return before
+
+    ratio = max(0.01, min(0.98, (MAX_TRIANGLES / before) * 0.94))
+    for obj in mesh_objects():
+        modifier = obj.modifiers.new(name="Triangle budget DECIMATE", type="DECIMATE")
+        modifier.decimate_type = "COLLAPSE"
+        modifier.ratio = ratio
+        modifier.use_collapse_triangulate = True
+        apply_modifier(obj, modifier)
+
+    remaining = total_triangles()
+    for _ in range(3):
+        if remaining <= MAX_TRIANGLES:
+            break
+        ratio = max(0.01, min(0.8, (MAX_TRIANGLES / remaining) * 0.9))
+        candidates = sorted(mesh_objects(), key=lambda obj: len(obj.data.polygons), reverse=True)
+        if not candidates or len(candidates[0].data.polygons) < 4:
+            break
+        obj = candidates[0]
+        modifier = obj.modifiers.new(name="Triangle budget DECIMATE", type="DECIMATE")
+        modifier.decimate_type = "COLLAPSE"
+        modifier.ratio = ratio
+        modifier.use_collapse_triangulate = True
+        apply_modifier(obj, modifier)
+        remaining = total_triangles()
+
+    if remaining > MAX_TRIANGLES:
+        raise RuntimeError(
+            "DECIMATE could not meet the triangle budget: "
+            + str(remaining) + " > " + str(MAX_TRIANGLES)
+        )
+    return remaining
+
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.delete(use_global=False)
+for block in bpy.data.meshes:
+    if block.users == 0:
+        bpy.data.meshes.remove(block)
+
+exec(compile(__USER_SCRIPT__, "<trusted-blender-model-script>", "exec"), globals())
+
+for obj in list(bpy.context.scene.objects):
+    if obj.type == "CURVE":
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.convert(target="MESH")
+
+for obj in mesh_objects():
+    for modifier in list(obj.modifiers):
+        apply_modifier(obj, modifier)
+    if obj.data.uv_layers:
+        obj.data.uv_layers.active.name = "UVMap"
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+
+orient_y_up_model_for_blender()
+center_model_and_apply_transforms()
+join_meshes_by_material()
+triangle_count = reduce_triangle_count()
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.export_scene.gltf(
+    filepath=OUTPUT_PATH,
+    export_format="GLB",
+    use_selection=True,
+    export_apply=True,
+    export_materials="EXPORT",
+    export_texcoords=True,
+    export_normals=True,
+    export_cameras=False,
+    export_lights=False,
+)
+if not os.path.isfile(OUTPUT_PATH) or os.path.getsize(OUTPUT_PATH) < 20:
+    raise RuntimeError("Blender did not produce a valid GLB export.")
+print("BLENDER_BRIDGE_TRIANGLES=" + str(triangle_count))
+`;
+
+const BLENDER_MODEL_SCRIPT = String.raw`
+import bpy
+import base64
+import json
+import math
+from array import array
+
+SPEC = json.loads(base64.b64decode(__MODEL_SPEC_BASE64__).decode("utf-8"))
+SIZE = 128
+
+def hex_rgb(value):
+    value = value.lstrip("#")
+    if len(value) == 3:
+        value = "".join(component * 2 for component in value)
+    if len(value) != 6:
+        raise ValueError("Material colors must be 3- or 6-digit hex colors.")
+    return tuple(int(value[index:index + 2], 16) / 255.0 for index in (0, 2, 4))
+
+def clamp(value, lower=0.0, upper=1.0):
+    return max(lower, min(upper, value))
+
+def blend(a, b, amount):
+    amount = clamp(amount)
+    return tuple(a[index] * (1.0 - amount) + b[index] * amount for index in range(3))
+
+def pattern_sample(pattern, x, y, base):
+    u = x / SIZE
+    v = y / SIZE
+    wave = math.sin(x * 0.37 + y * 0.13) * math.cos(y * 0.29 - x * 0.11)
+    if pattern == "carbon-fiber":
+        cell_x = (x // 8) % 2
+        cell_y = (y // 8) % 2
+        weave = 0.58 + (0.25 if cell_x == cell_y else 0.08)
+        weave += 0.06 * math.sin((x + y) * math.pi / 8.0)
+        height = (0.65 if cell_x == cell_y else 0.28) + wave * 0.04
+        return tuple(channel * weave for channel in base), 0.0, height
+    if pattern == "leather":
+        grain = 0.88 + 0.08 * wave + 0.035 * math.sin(x * 1.31) * math.sin(y * 1.17)
+        height = 0.5 + wave * 0.08
+        return tuple(channel * grain for channel in base), 0.0, height
+    if pattern == "acoustic-mesh":
+        dx = ((x % 8) - 3.5) / 3.5
+        dy = ((y % 8) - 3.5) / 3.5
+        hole = dx * dx + dy * dy < 0.22
+        strength = 0.24 if hole else 0.88 + wave * 0.04
+        height = 0.22 if hole else 0.72
+        return tuple(channel * strength for channel in base), 0.0, height
+    if pattern == "brushed-metal":
+        grain = 0.86 + 0.12 * math.sin(y * 0.92) + 0.025 * wave
+        height = 0.5 + math.sin(y * 0.92) * 0.05
+        return tuple(channel * grain for channel in base), 0.0, height
+    if pattern == "rgb-gradient":
+        stops = [
+            (0.0, (0.04, 0.92, 0.72)),
+            (0.34, (0.03, 0.55, 1.0)),
+            (0.66, (0.73, 0.18, 0.98)),
+            (1.0, (1.0, 0.31, 0.58)),
+        ]
+        for index in range(len(stops) - 1):
+            low, color_a = stops[index]
+            high, color_b = stops[index + 1]
+            if v <= high:
+                return blend(color_a, color_b, (v - low) / (high - low)), 1.0, 0.5
+        return stops[-1][1], 1.0, 0.5
+    return base, 0.0, 0.5
+
+def make_image(name, pixels, non_color=False):
+    image = bpy.data.images.new(name=name, width=SIZE, height=SIZE, alpha=False, float_buffer=False)
+    image.pixels.foreach_set(array("f", pixels))
+    if non_color:
+        image.colorspace_settings.name = "Non-Color"
+    image.pack()
+    return image
+
+def create_pattern_images(material_spec):
+    pattern = material_spec.get("pattern", "plain")
+    if pattern == "plain":
+        return None
+    base = hex_rgb(material_spec["baseColor"])
+    base_pixels = []
+    rough_pixels = []
+    normal_pixels = []
+    heights = [[0.0 for _ in range(SIZE)] for _ in range(SIZE)]
+    emissive = pattern == "rgb-gradient" or material_spec.get("emissionStrength", 0.0) > 0.0
+    for y in range(SIZE):
+        for x in range(SIZE):
+            color, roughness_offset, height = pattern_sample(pattern, x, y, base)
+            heights[y][x] = height
+            base_pixels.extend((*color, 1.0))
+            roughness = clamp(material_spec.get("roughness", 0.45) + roughness_offset + (0.035 if pattern != "brushed-metal" else 0.0))
+            rough_pixels.extend((roughness, roughness, roughness, 1.0))
+    for y in range(SIZE):
+        for x in range(SIZE):
+            dx = (heights[y][(x + 1) % SIZE] - heights[y][(x - 1) % SIZE]) * 1.8
+            dy = (heights[(y + 1) % SIZE][x] - heights[(y - 1) % SIZE][x]) * 1.8
+            nx, ny, nz = -dx, -dy, 1.0
+            length = math.sqrt(nx * nx + ny * ny + nz * nz)
+            normal_pixels.extend((
+                nx / length * 0.5 + 0.5,
+                ny / length * 0.5 + 0.5,
+                nz / length * 0.5 + 0.5,
+                1.0,
+            ))
+    return (
+        make_image(material_spec["id"] + "_basecolor", base_pixels),
+        make_image(material_spec["id"] + "_roughness", rough_pixels, True),
+        make_image(material_spec["id"] + "_normal", normal_pixels, True),
+        emissive,
+    )
+
+def create_material(material_spec):
+    material = bpy.data.materials.new(name=material_spec["id"])
+    material.diffuse_color = (*hex_rgb(material_spec["baseColor"]), 1.0)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    shader = nodes.get("Principled BSDF")
+    shader.inputs["Metallic"].default_value = material_spec.get("metallic", 0.0)
+    shader.inputs["Roughness"].default_value = material_spec.get("roughness", 0.45)
+    emission_color = material_spec.get("emissionColor")
+    emission_strength = material_spec.get("emissionStrength", 0.0)
+    if emission_color:
+        socket = shader.inputs.get("Emission Color") or shader.inputs.get("Emission")
+        if socket:
+            socket.default_value = (*hex_rgb(emission_color), 1.0)
+    if shader.inputs.get("Emission Strength"):
+        shader.inputs["Emission Strength"].default_value = emission_strength
+
+    images = create_pattern_images(material_spec)
+    if images:
+        base_image, rough_image, normal_image, use_color_emission = images
+        base_node = nodes.new("ShaderNodeTexImage")
+        base_node.image = base_image
+        base_node.label = "Packed procedural PBR base color"
+        links.new(base_node.outputs["Color"], shader.inputs["Base Color"])
+        rough_node = nodes.new("ShaderNodeTexImage")
+        rough_node.image = rough_image
+        rough_node.label = "Packed procedural roughness"
+        links.new(rough_node.outputs["Color"], shader.inputs["Roughness"])
+        normal_node = nodes.new("ShaderNodeTexImage")
+        normal_node.image = normal_image
+        normal_node.label = "Packed procedural surface relief"
+        map_node = nodes.new("ShaderNodeNormalMap")
+        map_node.inputs["Strength"].default_value = 0.35
+        links.new(normal_node.outputs["Color"], map_node.inputs["Color"])
+        links.new(map_node.outputs["Normal"], shader.inputs["Normal"])
+        if use_color_emission:
+            emissive_socket = shader.inputs.get("Emission Color") or shader.inputs.get("Emission")
+            if emissive_socket:
+                links.new(base_node.outputs["Color"], emissive_socket)
+            if shader.inputs.get("Emission Strength"):
+                shader.inputs["Emission Strength"].default_value = max(0.7, emission_strength)
+    return material
+
+materials = {item["id"]: create_material(item) for item in SPEC["materials"]}
+parts = []
+
+def make_curve(part):
+    curve = bpy.data.curves.new(name=part["id"] + "_curve", type="CURVE")
+    curve.dimensions = "3D"
+    curve.resolution_u = 24
+    curve.bevel_depth = part.get("curveRadius", 0.04)
+    curve.bevel_resolution = part.get("bevelSegments", 4)
+    spline = curve.splines.new("BEZIER")
+    points = part.get("points", [])
+    if len(points) < 2:
+        raise ValueError("Curve components require at least two control points.")
+    spline.bezier_points.add(len(points) - 1)
+    for index, point in enumerate(points):
+        bezier_point = spline.bezier_points[index]
+        bezier_point.co = point
+        bezier_point.handle_left_type = "AUTO"
+        bezier_point.handle_right_type = "AUTO"
+    obj = bpy.data.objects.new(part["name"], curve)
+    bpy.context.collection.objects.link(obj)
+    obj.location = part.get("position", (0.0, 0.0, 0.0))
+    obj.rotation_euler = part.get("rotation", (0.0, 0.0, 0.0))
+    return obj
+
+for part in SPEC["parts"]:
+    position = part.get("position", (0.0, 0.0, 0.0))
+    shape = part["shape"]
+    if shape == "curve":
+        obj = make_curve(part)
+    else:
+        if shape == "box":
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=position)
+        elif shape == "uv-sphere":
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=1.0, location=position)
+        elif shape == "cylinder":
+            bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=1.0, depth=1.0, location=position)
+        elif shape == "torus":
+            bpy.ops.mesh.primitive_torus_add(major_segments=40, minor_segments=12, major_radius=0.5, minor_radius=0.15, location=position)
+        else:
+            raise ValueError("Unsupported mesh primitive: " + shape)
+        obj = bpy.context.object
+        obj.name = part["name"]
+        obj.rotation_euler = part.get("rotation", (0.0, 0.0, 0.0))
+        obj.scale = part.get("scale", (1.0, 1.0, 1.0))
+
+    obj.data.materials.append(materials[part["materialId"]])
+    for polygon in getattr(obj.data, "polygons", []):
+        polygon.use_smooth = part.get("smooth", True)
+    bevel_width = part.get("bevelWidth", 0.0)
+    if bevel_width > 0.0 and obj.type == "MESH":
+        bevel = obj.modifiers.new(name="Soft precision bevel", type="BEVEL")
+        bevel.width = bevel_width
+        bevel.segments = part.get("bevelSegments", 3)
+        bevel.limit_method = "ANGLE"
+        normals = obj.modifiers.new(name="Weighted studio normals", type="WEIGHTED_NORMAL")
+        normals.keep_sharp = True
+    parts.append(obj)
+
+for obj in parts:
+    if obj.type != "MESH":
+        continue
+    material = obj.data.materials[0] if obj.data.materials else None
+    if not material or not any(image for image in bpy.data.images if image.name.startswith(material.name + "_")):
+        continue
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    try:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(island_margin=0.015)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    except RuntimeError:
+        if obj.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+
+`;
+
+function findWorkspaceRoot(): string {
+  const moduleDirectory = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(process.cwd()),
+    resolve(moduleDirectory, "../../..")
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(join(candidate, "package.json"))) return candidate;
+  }
+  throw new Error("Could not locate the project workspace root.");
+}
+
+async function findBlenderExecutable(workspaceRoot: string): Promise<string> {
+  const dotenvPath = join(workspaceRoot, ".env");
+  let dotenvBlenderPath: string | undefined;
+  try {
+    const dotenvContent = await readFile(dotenvPath, "utf8");
+    const line = dotenvContent
+      .split(/\r?\n/)
+      .find((entry) => /^\s*(?:export\s+)?BLENDER_PATH\s*=/.test(entry));
+    if (line) {
+      dotenvBlenderPath = line
+        .replace(/^\s*(?:export\s+)?BLENDER_PATH\s*=\s*/, "")
+        .trim()
+        .replace(/^(['"])(.*)\1$/, "$2");
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+
+  const configuredPath = process.env.BLENDER_PATH?.trim() || dotenvBlenderPath;
+  const candidates = [
+    configuredPath,
+    FALLBACK_BLENDER_PATH,
+    "blender"
+  ].filter((candidate): candidate is string => Boolean(candidate));
+
+  for (const candidate of candidates) {
+    const executable = candidate === "blender"
+      ? candidate
+      : resolveConfiguredPath(candidate, workspaceRoot);
+    if (executable === "blender") return executable;
+    try {
+      await access(executable);
+      return executable;
+    } catch {
+      continue;
+    }
+  }
+  throw new Error(
+    "Blender was not found. Set BLENDER_PATH in the environment or project .env, " +
+    "install Blender 5.3 at the documented fallback path, or add blender to PATH."
+  );
+}
+
+function resolveConfiguredPath(path: string, workspaceRoot: string): string {
+  return isAbsolute(path) ? path : resolve(workspaceRoot, path);
+}
+
+function validateSceneSpec(spec: BlenderModelSpec): void {
+  if (!spec.name.trim() || spec.name.length > 120) {
+    throw new TypeError("Model name must contain 1 to 120 characters.");
+  }
+  if (spec.materials.length === 0 || spec.materials.length > 32) {
+    throw new RangeError("A model must define between 1 and 32 materials.");
+  }
+  if (spec.parts.length === 0 || spec.parts.length > 300) {
+    throw new RangeError("A model must define between 1 and 300 parts.");
+  }
+
+  const materialIds = new Set<string>();
+  for (const material of spec.materials) {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(material.id) || materialIds.has(material.id)) {
+      throw new TypeError(`Invalid or duplicate Blender material id: ${material.id}`);
+    }
+    materialIds.add(material.id);
+    if (!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(material.baseColor)) {
+      throw new TypeError(`Invalid baseColor for material ${material.id}.`);
+    }
+    if (
+      !Number.isFinite(material.roughness) || material.roughness < 0 || material.roughness > 1 ||
+      !Number.isFinite(material.metallic) || material.metallic < 0 || material.metallic > 1
+    ) {
+      throw new RangeError(`Material ${material.id} roughness and metallic must be in [0, 1].`);
+    }
+    if (
+      material.pattern !== undefined &&
+      !["plain", "carbon-fiber", "leather", "acoustic-mesh", "brushed-metal", "rgb-gradient"].includes(material.pattern)
+    ) {
+      throw new TypeError(`Unsupported surface pattern for material ${material.id}.`);
+    }
+    if (
+      material.emissionColor !== undefined &&
+      !/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(material.emissionColor)
+    ) {
+      throw new TypeError(`Invalid emissionColor for material ${material.id}.`);
+    }
+    if (
+      material.emissionStrength !== undefined &&
+      (!Number.isFinite(material.emissionStrength) || material.emissionStrength < 0 || material.emissionStrength > 10)
+    ) {
+      throw new RangeError(`Material ${material.id} emissionStrength must be in [0, 10].`);
+    }
+  }
+
+  const partIds = new Set<string>();
+  for (const part of spec.parts) {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(part.id) || partIds.has(part.id)) {
+      throw new TypeError(`Invalid or duplicate Blender part id: ${part.id}`);
+    }
+    partIds.add(part.id);
+    if (!part.name.trim() || part.name.length > 120 || !materialIds.has(part.materialId)) {
+      throw new TypeError(`Invalid name or missing material for Blender part ${part.id}.`);
+    }
+    if (!["box", "uv-sphere", "cylinder", "torus", "curve"].includes(part.shape)) {
+      throw new TypeError(`Unsupported shape for Blender part ${part.id}.`);
+    }
+    for (const [label, vector] of [
+      ["position", part.position],
+      ["rotation", part.rotation],
+      ["scale", part.scale]
+    ] as const) {
+      if (
+        vector !== undefined &&
+        (vector.some((value) => !Number.isFinite(value) || Math.abs(value) > 20) ||
+          (label === "scale" && vector.some((value) => value <= 0)))
+      ) {
+        throw new RangeError(`Invalid ${label} vector for Blender part ${part.id}.`);
+      }
+    }
+    if (part.shape === "curve" && (!part.points || part.points.length < 2 || part.points.length > 64)) {
+      throw new RangeError(`Curve part ${part.id} must have 2 to 64 control points.`);
+    }
+    for (const point of part.points ?? []) {
+      if (point.some((value) => !Number.isFinite(value) || Math.abs(value) > 20)) {
+        throw new RangeError(`Invalid curve control point for Blender part ${part.id}.`);
+      }
+    }
+    if (
+      part.curveRadius !== undefined &&
+      (!Number.isFinite(part.curveRadius) || part.curveRadius <= 0 || part.curveRadius > 2)
+    ) {
+      throw new RangeError(`curveRadius for Blender part ${part.id} must be in (0, 2].`);
+    }
+    if (
+      part.bevelWidth !== undefined &&
+      (!Number.isFinite(part.bevelWidth) || part.bevelWidth < 0 || part.bevelWidth > 1)
+    ) {
+      throw new RangeError(`bevelWidth for Blender part ${part.id} must be in [0, 1].`);
+    }
+    if (
+      part.bevelSegments !== undefined &&
+      (!Number.isInteger(part.bevelSegments) || part.bevelSegments < 1 || part.bevelSegments > 8)
+    ) {
+      throw new RangeError(`bevelSegments for Blender part ${part.id} must be an integer in [1, 8].`);
+    }
+  }
+}
+
+export function createBlenderModelScript(spec: BlenderModelSpec): string {
+  validateSceneSpec(spec);
+  const encodedSpec = Buffer.from(JSON.stringify(spec), "utf8").toString("base64");
+  return BLENDER_MODEL_SCRIPT.replace("__MODEL_SPEC_BASE64__", JSON.stringify(encodedSpec));
+}
+
+function createHeadlessScript(
+  pythonScript: string,
+  outputPath: string,
+  maxTriangles: number
+): string {
+  const outputPathLiteral = JSON.stringify(outputPath);
+  const scriptLiteral = JSON.stringify(pythonScript);
+  return BLENDER_POSTPROCESSING_SCRIPT
+    .replace("__OUTPUT_PATH__", outputPathLiteral)
+    .replace("__MAX_TRIANGLES__", String(maxTriangles))
+    .replace("__USER_SCRIPT__", scriptLiteral);
+}
+
+function executeBlender(
+  executable: string,
+  scriptPath: string
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(
+      executable,
+      ["--background", "--python", scriptPath],
+      {
+        windowsHide: true,
+        timeout: 240_000,
+        maxBuffer: 8 * 1024 * 1024,
+        encoding: "utf8"
+      },
+      (error, stdout, stderr) => {
+        if (error) {
+          const output = [stderr.trim(), stdout.trim()]
+            .filter(Boolean)
+            .join("\n")
+            .slice(-6000);
+          rejectPromise(new Error(
+            `Blender headless execution failed${output ? `:\n${output}` : `: ${error.message}`}`
+          ));
+          return;
+        }
+        resolvePromise({ stdout, stderr });
+      }
+    );
+  });
+}
+
+export async function runBlenderHeadless(
+  options: RunBlenderHeadlessOptions
+): Promise<BlenderHeadlessResult> {
+  if (options.target !== "web" && options.target !== "mobile") {
+    throw new TypeError('target must be "web" or "mobile".');
+  }
+  if (
+    !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(options.outputGlbName) ||
+    basename(options.outputGlbName) !== options.outputGlbName
+  ) {
+    throw new TypeError("outputGlbName must be a simple filename without an extension or path.");
+  }
+  if (!options.pythonScript.trim() || options.pythonScript.length > MAX_SCRIPT_LENGTH) {
+    throw new RangeError(`pythonScript must contain 1 to ${MAX_SCRIPT_LENGTH} characters.`);
+  }
+  const maxTriangles = options.maxTriangles ?? DEFAULT_TRIANGLE_BUDGET[options.target];
+  if (
+    !Number.isInteger(maxTriangles) ||
+    maxTriangles < 100 ||
+    maxTriangles > DEFAULT_TRIANGLE_BUDGET[options.target]
+  ) {
+    throw new RangeError(
+      `maxTriangles must be an integer between 100 and ${DEFAULT_TRIANGLE_BUDGET[options.target]} for target ${options.target}.`
+    );
+  }
+
+  const workspaceRoot = findWorkspaceRoot();
+  const blenderExecutable = await findBlenderExecutable(workspaceRoot);
+  const publicDirectory = join(workspaceRoot, "playground", "public");
+  await mkdir(publicDirectory, { recursive: true });
+
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "resource-blender-"));
+  const pythonFile = join(temporaryDirectory, "model.py");
+  const rawOutputPath = join(
+    publicDirectory,
+    `.${options.outputGlbName}.${randomUUID()}.raw.glb`
+  );
+  const outputPath = join(publicDirectory, `${options.outputGlbName}.glb`);
+  const optimizedOutputPath = join(
+    publicDirectory,
+    `.${options.outputGlbName}.${randomUUID()}.optimized.glb`
+  );
+
+  try {
+    const pythonSource = createHeadlessScript(options.pythonScript, rawOutputPath, maxTriangles);
+    await writeFile(pythonFile, pythonSource, { encoding: "utf8", flag: "wx" });
+    await executeBlender(blenderExecutable, pythonFile);
+
+    const rawBuffer = new Uint8Array(await readFile(rawOutputPath));
+    const before = await auditGlbBuffer(rawBuffer);
+    if (before.triangleCount > maxTriangles) {
+      throw new RangeError(
+        `Blender export has ${before.triangleCount} triangles, over the ${maxTriangles} triangle budget.`
+      );
+    }
+    const optimizedBuffer = await optimizeGlbBuffer(rawBuffer, options.target);
+    const optimizedAudit = await auditGlbBuffer(optimizedBuffer);
+    if (optimizedAudit.triangleCount > maxTriangles) {
+      throw new RangeError(
+        `Optimized GLB has ${optimizedAudit.triangleCount} triangles, over the ${maxTriangles} triangle budget.`
+      );
+    }
+    await writeFile(optimizedOutputPath, optimizedBuffer, { flag: "wx" });
+    await rename(optimizedOutputPath, outputPath);
+    return {
+      filePath: outputPath,
+      target: options.target,
+      triangleBudget: maxTriangles,
+      triangles: optimizedAudit.triangleCount,
+      bytes: optimizedBuffer.byteLength
+    };
+  } finally {
+    await Promise.all([
+      rm(pythonFile, { force: true }),
+      rm(rawOutputPath, { force: true }),
+      rm(optimizedOutputPath, { force: true }),
+      rm(temporaryDirectory, { recursive: true, force: true })
+    ]);
+  }
+}
+

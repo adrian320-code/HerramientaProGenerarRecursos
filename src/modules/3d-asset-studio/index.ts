@@ -1,4 +1,5 @@
 import {
+  Box3,
   BoxGeometry,
   Color,
   CylinderGeometry,
@@ -19,17 +20,26 @@ import {
   Vector3
 } from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { damp, disposeSceneResources } from "../../core/runtime.js";
 import type { RenderTarget } from "../../core/runtime.js";
 import { createGodRaysRig, createVolumetricFogLayer } from "../atmosphere-shaders/index.js";
 
 export type { RenderTarget } from "../../core/runtime.js";
 export type StudioTheme = "dark-crimson" | "dark-cyan" | "light-studio";
+export type ProductDisplayMode = "single" | "lineup";
+
+export interface ShowcaseProduct {
+  id: string;
+  name: string;
+  model: Group | Object3D;
+}
 
 export interface HotspotConfig {
   id: string;
   label: string;
   position: [number, number, number];
+  productId?: string;
   visibleRange?: [number, number];
 }
 
@@ -42,6 +52,7 @@ export interface ProductShowcaseOptions {
     color: string;
     rimColor: string;
     theme?: StudioTheme;
+    model?: Group | Object3D;
   }>;
   theme?: StudioTheme;
   productColor?: string;
@@ -49,6 +60,7 @@ export interface ProductShowcaseOptions {
   lightIntensity?: number;
   addReflectiveFloor?: boolean;
   addAmbientFog?: boolean;
+  transparentBackground?: boolean;
   fogColor?: string;
   fogDensity?: number;
   hotspots?: HotspotConfig[];
@@ -62,9 +74,13 @@ export interface ProductShowcase {
   camera: PerspectiveCamera;
   product: Object3D;
   hotspots: HotspotConfig[];
+  getProducts(): readonly ShowcaseProduct[];
+  setDisplayMode(mode: ProductDisplayMode): void;
   setStudioTheme(theme: StudioTheme): void;
   setRimLightColor(color: string, intensity?: number): void;
   setScrollRotation(progress: number): void;
+  setPointerParallax(x: number, y: number): void;
+  setIdleMotionEnabled(enabled: boolean): void;
   getRotationProgress(): number;
   selectProduct(id: string): void;
   focusHotspot(hotspotId: string | null): void;
@@ -82,8 +98,8 @@ const DEFAULT_HOTSPOTS: HotspotConfig[] = [
   { id: "detail", label: "Diseño compacto", position: [-0.65, -0.2, 0.4] }
 ];
 
-const GENERAL_CAMERA_POSITION = new Vector3(3.2, 2.2, 4.5);
-const GENERAL_LOOK_AT = new Vector3(0, 0, 0);
+const GENERAL_CAMERA_POSITION = new Vector3(0, 0.7, 4.7);
+const GENERAL_LOOK_AT = new Vector3(0, -0.15, 0);
 const CAMERA_DAMPING = 6;
 const ROTATION_DAMPING = 8;
 const THEME_DAMPING = 8;
@@ -151,7 +167,11 @@ interface StudioFloorMaterials {
   rings: MeshStandardMaterial[];
 }
 
-function addStudioFloor(scene: Scene, theme: StudioTheme): StudioFloorMaterials {
+function addStudioFloor(
+  scene: Scene,
+  theme: StudioTheme,
+  target: RenderTarget
+): StudioFloorMaterials {
   const colors = STUDIO_THEMES[theme];
   const floorMaterial = new MeshStandardMaterial({
     color: colors.floor,
@@ -168,7 +188,8 @@ function addStudioFloor(scene: Scene, theme: StudioTheme): StudioFloorMaterials 
   scene.add(floor);
 
   const ringMaterials: MeshStandardMaterial[] = [];
-  for (let index = 0; index < 6; index += 1) {
+  const ringCount = target === "mobile" ? 0 : 2;
+  for (let index = 0; index < ringCount; index += 1) {
     const innerRadius = 0.8 + index * 0.65;
     const material = new MeshStandardMaterial({
       color: colors.rings,
@@ -263,6 +284,9 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   if (options.enableVolumetricFog !== undefined && typeof options.enableVolumetricFog !== "boolean") {
     throw new TypeError("enableVolumetricFog must be a boolean.");
   }
+  if (options.transparentBackground !== undefined && typeof options.transparentBackground !== "boolean") {
+    throw new TypeError("transparentBackground must be a boolean.");
+  }
   if (options.theme !== undefined && !isStudioTheme(options.theme)) {
     throw new TypeError(`Unknown studio theme: ${options.theme}`);
   }
@@ -282,7 +306,8 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
           name: item.name,
           color: item.color,
           rimColor: item.rimColor,
-          ...(item.theme === undefined ? {} : { theme: item.theme })
+          ...(item.theme === undefined ? {} : { theme: item.theme }),
+          ...(item.model === undefined ? {} : { model: item.model })
         };
       })
     : [{
@@ -314,7 +339,9 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   assertHexColor(initialFogColor, "fogColor");
 
   const scene = new Scene();
-  scene.background = new Color(initialThemeColors.background);
+  scene.background = options.transparentBackground
+    ? null
+    : new Color(initialThemeColors.background);
   let activeFog: FogExp2 | null = null;
   if (options.addAmbientFog ?? true) {
     activeFog = new FogExp2(initialFogColor, fogDensity);
@@ -348,10 +375,17 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   ];
   rimLights[0]!.position.set(-3, 1.5, -2);
   rimLights[1]!.position.set(3, 0.8, -2.5);
+  const rimLightMotion = rimLights.map((light, index) => ({
+    x: light.position.x,
+    y: light.position.y,
+    z: light.position.z,
+    phase: index * Math.PI,
+    intensityScale: index === 0 ? 1 : 0.72
+  }));
   scene.add(...rimLights);
 
   const floorMaterials = (options.addReflectiveFloor ?? true)
-    ? addStudioFloor(scene, initialTheme)
+    ? addStudioFloor(scene, initialTheme, target)
     : null;
   const targetBackground = new Color(initialThemeColors.background);
   const targetFogColor = new Color(initialThemeColors.fog);
@@ -362,9 +396,10 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   let targetFogDensity = fogDensity;
 
   const productModels = products.map((item, index) => {
-    const model = index === 0 && options.model
-      ? options.model
-      : createProceduralProduct(target, item.color, index);
+    const model = item.model
+      ?? (index === 0 && options.model
+        ? options.model
+        : createProceduralProduct(target, item.color, index));
     model.name = `product_${item.id}`;
     model.userData.productId = item.id;
     model.userData.productName = item.name;
@@ -398,6 +433,12 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     };
     return copied;
   });
+  const productIds = new Set(productModels.map(({ config }) => config.id));
+  for (const hotspot of hotspots) {
+    if (hotspot.productId !== undefined && !productIds.has(hotspot.productId)) {
+      throw new RangeError(`Unknown productId for hotspot ${hotspot.id}: ${hotspot.productId}`);
+    }
+  }
   if (new Set(hotspots.map((hotspot) => hotspot.id)).size !== hotspots.length) {
     throw new TypeError("Hotspot ids must be unique.");
   }
@@ -406,6 +447,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   for (const { model } of productModels) {
     const anchors = new Map<string, Object3D>();
     for (const hotspot of hotspots) {
+      if (hotspot.productId !== undefined && hotspot.productId !== model.userData.productId) continue;
       const anchor = new Object3D();
       anchor.name = `hotspot_${hotspot.id}`;
       anchor.position.fromArray(hotspot.position);
@@ -428,6 +470,69 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
   let currentRotation = 0;
   let elapsedSeconds = 0;
   let focusedAnchor: Object3D | null = null;
+  const showcaseProducts: ShowcaseProduct[] = productModels.map(({ config, model }) => ({
+    id: config.id,
+    name: config.name,
+    model
+  }));
+  const baseTransforms = productModels.map(({ model }) => ({
+    model,
+    position: model.position.clone(),
+    scale: model.scale.clone(),
+    rotationX: model.rotation.x,
+    rotationZ: model.rotation.z,
+    motionPhase: productModels.findIndex((entry) => entry.model === model) * 0.9
+  }));
+  const lineupCameraPosition = new Vector3(0, 1.15, 8.6);
+  const lineupLookAt = new Vector3(0, -0.1, 0);
+  let displayMode: ProductDisplayMode = "single";
+  let idleMotionEnabled = true;
+  let targetPointerX = 0;
+  let targetPointerY = 0;
+  let currentPointerX = 0;
+  let currentPointerY = 0;
+
+  const getProducts = (): readonly ShowcaseProduct[] => showcaseProducts;
+
+  const setDisplayMode = (mode: ProductDisplayMode): void => {
+    if (mode !== "single" && mode !== "lineup") {
+      throw new TypeError(`Unknown product display mode: ${mode}`);
+    }
+    if (displayMode === mode) return;
+    displayMode = mode;
+
+    if (mode === "lineup") {
+      const lastIndex = baseTransforms.length - 1;
+      for (let index = 0; index < baseTransforms.length; index += 1) {
+        const transform = baseTransforms[index]!;
+        scene.add(transform.model);
+        transform.model.visible = true;
+        transform.model.position.copy(transform.position);
+        const lineupOffset = index === 0
+          ? 0
+          : (index % 2 === 1 ? -1 : 1) * Math.ceil(index / 2) * 2.5;
+        transform.model.position.x += lineupOffset;
+        transform.model.scale.copy(transform.scale).multiplyScalar(0.82);
+      }
+      targetCameraPosition.copy(lineupCameraPosition);
+      targetLookAt.copy(lineupLookAt);
+      currentRotation = 0;
+      targetRotation = 0;
+      focusedAnchor = null;
+      return;
+    }
+
+    for (const transform of baseTransforms) {
+      if (transform.model !== activeProduct) scene.remove(transform.model);
+      transform.model.position.copy(transform.position);
+      transform.model.scale.copy(transform.scale);
+    }
+    scene.add(activeProduct);
+    targetCameraPosition.copy(GENERAL_CAMERA_POSITION);
+    targetLookAt.copy(GENERAL_LOOK_AT);
+    currentLookAt.copy(GENERAL_LOOK_AT);
+    focusedAnchor = null;
+  };
 
   const setStudioTheme = (theme: StudioTheme): void => {
     const colors = STUDIO_THEMES[theme];
@@ -440,7 +545,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     targetFogDensity = colors.fogDensity;
     targetFloorMetalness = colors.floorMetalness;
     targetFloorRoughness = colors.floorRoughness;
-    if (!activeFog) {
+    if (!activeFog && (options.addAmbientFog ?? true)) {
       activeFog = new FogExp2(targetFogColor, targetFogDensity);
       scene.fog = activeFog;
     }
@@ -461,6 +566,25 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     targetRotation = Math.min(1, Math.max(0, progress)) * Math.PI * 2;
   };
 
+  const setPointerParallax = (x: number, y: number): void => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new TypeError("Pointer parallax coordinates must be finite.");
+    }
+    targetPointerX = Math.min(1, Math.max(-1, x));
+    targetPointerY = Math.min(1, Math.max(-1, y));
+  };
+
+  const setIdleMotionEnabled = (enabled: boolean): void => {
+    if (typeof enabled !== "boolean") {
+      throw new TypeError("enabled must be a boolean.");
+    }
+    idleMotionEnabled = enabled;
+    if (!enabled) {
+      targetPointerX = 0;
+      targetPointerY = 0;
+    }
+  };
+
   const getRotationProgress = (): number => Math.min(
     1,
     Math.max(0, currentRotation / (Math.PI * 2))
@@ -471,14 +595,14 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     if (!selected) throw new RangeError(`Unknown product: ${id}`);
     if (selected.model === activeProduct) return;
 
-    scene.remove(activeProduct);
+    if (displayMode === "single") scene.remove(activeProduct);
     activeProduct = selected.model;
-    activeProduct.rotation.y = currentRotation;
+    if (displayMode === "single") activeProduct.rotation.y = currentRotation;
     activeHotspotAnchors = hotspotAnchorsByProduct.get(activeProduct)!;
-    scene.add(activeProduct);
+    if (displayMode === "single") scene.add(activeProduct);
     focusedAnchor = null;
-    targetCameraPosition.copy(GENERAL_CAMERA_POSITION);
-    targetLookAt.copy(GENERAL_LOOK_AT);
+    targetCameraPosition.copy(displayMode === "lineup" ? lineupCameraPosition : GENERAL_CAMERA_POSITION);
+    targetLookAt.copy(displayMode === "lineup" ? lineupLookAt : GENERAL_LOOK_AT);
     if (selected.config.theme) setStudioTheme(selected.config.theme);
     setRimLightColor(selected.config.rimColor);
   };
@@ -508,9 +632,27 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     currentRotation = damp(currentRotation, targetRotation, ROTATION_DAMPING, dt);
     elapsedSeconds += dt;
     activeProduct.rotation.y = currentRotation;
+    currentPointerX = damp(currentPointerX, targetPointerX, 5, dt);
+    currentPointerY = damp(currentPointerY, targetPointerY, 5, dt);
+
+    for (const transform of baseTransforms) {
+      if (transform.model !== activeProduct && (displayMode !== "lineup" || !transform.model.visible)) {
+        continue;
+      }
+      if (idleMotionEnabled) {
+        const phase = elapsedSeconds * 0.72 + transform.motionPhase;
+        transform.model.position.y = transform.position.y + Math.sin(phase) * 0.028;
+        transform.model.rotation.x = transform.rotationX + Math.sin(phase * 0.61) * 0.012;
+        transform.model.rotation.z = transform.rotationZ + Math.sin(phase * 0.47) * 0.009;
+      } else {
+        transform.model.position.y = transform.position.y;
+        transform.model.rotation.x = transform.rotationX;
+        transform.model.rotation.z = transform.rotationZ;
+      }
+    }
 
     const themeBlend = 1 - Math.exp(-THEME_DAMPING * dt);
-    (scene.background as Color).lerp(targetBackground, themeBlend);
+    if (scene.background instanceof Color) scene.background.lerp(targetBackground, themeBlend);
     if (activeFog) {
       activeFog.color.lerp(targetFogColor, themeBlend);
       activeFog.density = damp(activeFog.density, targetFogDensity, THEME_DAMPING, dt);
@@ -533,7 +675,21 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
         material.color.lerp(targetRingColor, themeBlend);
       }
     }
-    for (const light of rimLights) light.color.lerp(targetRimColor, themeBlend);
+    for (let index = 0; index < rimLights.length; index += 1) {
+      const light = rimLights[index]!;
+      const motion = rimLightMotion[index]!;
+      light.color.lerp(targetRimColor, themeBlend);
+      if (idleMotionEnabled) {
+        const orbit = elapsedSeconds * 0.38 + motion.phase;
+        light.position.x = motion.x + Math.sin(orbit) * 0.075;
+        light.position.z = motion.z + Math.cos(orbit * 0.83) * 0.06;
+        light.intensity = rimLightIntensity * motion.intensityScale *
+          (1 + Math.sin(elapsedSeconds * 1.2 + motion.phase) * 0.045);
+      } else {
+        light.position.set(motion.x, motion.y, motion.z);
+        light.intensity = rimLightIntensity * motion.intensityScale;
+      }
+    }
 
     if (focusedAnchor) {
       activeProduct.updateWorldMatrix(true, true);
@@ -544,13 +700,13 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     }
 
     camera.position.set(
-      damp(camera.position.x, targetCameraPosition.x, CAMERA_DAMPING, dt),
-      damp(camera.position.y, targetCameraPosition.y, CAMERA_DAMPING, dt),
+      damp(camera.position.x, targetCameraPosition.x + currentPointerX * 0.12, CAMERA_DAMPING, dt),
+      damp(camera.position.y, targetCameraPosition.y + currentPointerY * 0.08, CAMERA_DAMPING, dt),
       damp(camera.position.z, targetCameraPosition.z, CAMERA_DAMPING, dt)
     );
     currentLookAt.set(
-      damp(currentLookAt.x, targetLookAt.x, CAMERA_DAMPING, dt),
-      damp(currentLookAt.y, targetLookAt.y, CAMERA_DAMPING, dt),
+      damp(currentLookAt.x, targetLookAt.x + currentPointerX * 0.025, CAMERA_DAMPING, dt),
+      damp(currentLookAt.y, targetLookAt.y + currentPointerY * 0.018, CAMERA_DAMPING, dt),
       damp(currentLookAt.z, targetLookAt.z, CAMERA_DAMPING, dt)
     );
     camera.lookAt(currentLookAt);
@@ -562,7 +718,7 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     godRays?.dispose();
     volumetricFog?.dispose();
     for (const { model } of productModels) {
-      if (model !== activeProduct) disposeSceneResources(model);
+      if (model.parent !== scene) disposeSceneResources(model);
     }
     disposeSceneResources(scene);
   };
@@ -574,10 +730,14 @@ export function createProductShowcase(options: ProductShowcaseOptions = {}): Pro
     get product() {
       return activeProduct;
     },
+    getProducts,
+    setDisplayMode,
     hotspots,
     setStudioTheme,
     setRimLightColor,
     setScrollRotation,
+    setPointerParallax,
+    setIdleMotionEnabled,
     getRotationProgress,
     selectProduct,
     focusHotspot,
@@ -596,8 +756,12 @@ export function mountHotspotCards(
   let containerHeight = initialBounds.height;
   let activeProduct = showcase.product;
   const cards = showcase.hotspots.map((hotspot) => {
-    const anchor = activeProduct.getObjectByName(`hotspot_${hotspot.id}`);
-    if (!anchor) throw new Error(`Hotspot anchor not found: ${hotspot.id}`);
+    const appliesToProduct = hotspot.productId === undefined ||
+      hotspot.productId === activeProduct.userData.productId;
+    const anchor = appliesToProduct
+      ? activeProduct.getObjectByName(`hotspot_${hotspot.id}`)
+      : null;
+    if (appliesToProduct && !anchor) throw new Error(`Hotspot anchor not found: ${hotspot.id}`);
 
     const card = document.createElement("button");
     card.type = "button";
@@ -635,8 +799,14 @@ export function mountHotspotCards(
     if (activeProduct !== showcase.product) {
       activeProduct = showcase.product;
       for (const entry of cards) {
-        const anchor = activeProduct.getObjectByName(`hotspot_${entry.hotspot.id}`);
-        if (!anchor) throw new Error(`Hotspot anchor not found: ${entry.hotspot.id}`);
+        const appliesToProduct = entry.hotspot.productId === undefined ||
+          entry.hotspot.productId === activeProduct.userData.productId;
+        const anchor = appliesToProduct
+          ? activeProduct.getObjectByName(`hotspot_${entry.hotspot.id}`)
+          : null;
+        if (appliesToProduct && !anchor) {
+          throw new Error(`Hotspot anchor not found: ${entry.hotspot.id}`);
+        }
         entry.anchor = anchor;
       }
     }
@@ -645,6 +815,11 @@ export function mountHotspotCards(
     const rotationProgress = showcase.getRotationProgress();
     for (let index = 0; index < cards.length; index += 1) {
       const { card, anchor, hotspot } = cards[index]!;
+      if (!anchor) {
+        card.hidden = true;
+        card.style.display = "none";
+        continue;
+      }
       const range = hotspot.visibleRange;
       const inRotationRange = !range || (
         range[0] <= range[1]
@@ -697,6 +872,39 @@ export interface GlbAssetAudit {
   primitiveCount: number;
   vertexCount: number;
   triangleCount: number;
+}
+
+export async function loadNormalizedGlb(
+  url: string,
+  targetSize = 2.1
+): Promise<Group> {
+  if (!url.trim()) throw new TypeError("GLB URL is required.");
+  if (!Number.isFinite(targetSize) || targetSize <= 0) {
+    throw new RangeError("targetSize must be a positive finite number.");
+  }
+
+  const gltf = await new GLTFLoader().loadAsync(url);
+  const source = gltf.scene;
+  source.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(source);
+  const size = bounds.getSize(new Vector3());
+  const center = bounds.getCenter(new Vector3());
+  const largestDimension = Math.max(size.x, size.y, size.z);
+  if (!Number.isFinite(largestDimension) || largestDimension <= 0) {
+    throw new TypeError(`GLB has no measurable geometry: ${url}`);
+  }
+
+  const scale = targetSize / largestDimension;
+  const normalized = new Group();
+  normalized.name = "normalized_glb";
+  normalized.add(source);
+  normalized.scale.setScalar(scale);
+  normalized.position.set(
+    -center.x * scale,
+    -center.y * scale,
+    -center.z * scale
+  );
+  return normalized;
 }
 
 export async function auditGlbBuffer(input: Uint8Array): Promise<GlbAssetAudit> {

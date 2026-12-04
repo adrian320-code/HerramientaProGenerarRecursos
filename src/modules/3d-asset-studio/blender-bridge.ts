@@ -84,7 +84,12 @@ from mathutils import Matrix, Vector
 OUTPUT_PATH = __OUTPUT_PATH__
 MAX_TRIANGLES = __MAX_TRIANGLES__
 IMAGE_TO_3D_GLB_PATH = __IMAGE_TO_3D_GLB_PATH__
+IMAGE_TO_3D_CLEAN_IMAGE_PATH = (
+    os.path.splitext(IMAGE_TO_3D_GLB_PATH)[0] + ".clean.png"
+    if IMAGE_TO_3D_GLB_PATH else ""
+)
 ORIENT_TO_Y_UP = __ORIENT_TO_Y_UP__
+IMAGE_PROJECTION_ENABLED = False
 
 def mesh_objects():
     return [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
@@ -170,6 +175,280 @@ def apply_image_model_fallback_material():
         for polygon in obj.data.polygons:
             polygon.material_index = 0
 
+def has_imported_textures():
+    return any(
+        slot.material
+        and slot.material.use_nodes
+        and any(
+            node.type == "TEX_IMAGE" and node.image
+            for node in slot.material.node_tree.nodes
+        )
+        for obj in mesh_objects()
+        for slot in obj.material_slots
+    )
+
+def create_photo_projection_material(image_path):
+    source_image = bpy.data.images.load(image_path, check_existing=False)
+    source_image.pack()
+    material = bpy.data.materials.new(name="ImageTo3D_PhotoProjection")
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    shader = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+    image_node = nodes.new("ShaderNodeTexImage")
+    image_node.image = source_image
+    image_node.interpolation = "Linear"
+    image_node.extension = "EXTEND"
+    image_node.label = "Photo projection source"
+
+    matte = nodes.new("ShaderNodeMixRGB")
+    matte.blend_type = "MIX"
+    matte.inputs["Color1"].default_value = (0.025, 0.03, 0.04, 1.0)
+    matte.label = "Photo alpha over matte graphite"
+    links.new(image_node.outputs["Alpha"], matte.inputs["Fac"])
+    links.new(image_node.outputs["Color"], matte.inputs["Color2"])
+    links.new(matte.outputs["Color"], shader.inputs["Base Color"])
+
+    luminance = nodes.new("ShaderNodeRGBToBW")
+    luminance.label = "Photo-derived luminance"
+    links.new(matte.outputs["Color"], luminance.inputs["Color"])
+
+    roughness_ramp = nodes.new("ShaderNodeValToRGB")
+    roughness_ramp.label = "Photo-derived roughness"
+    roughness_ramp.color_ramp.interpolation = "EASE"
+    roughness_ramp.color_ramp.elements[0].position = 0.08
+    roughness_ramp.color_ramp.elements[0].color = (0.68, 0.68, 0.68, 1.0)
+    roughness_ramp.color_ramp.elements[1].position = 0.68
+    roughness_ramp.color_ramp.elements[1].color = (0.34, 0.34, 0.34, 1.0)
+    links.new(luminance.outputs["Val"], roughness_ramp.inputs["Fac"])
+    links.new(roughness_ramp.outputs["Color"], shader.inputs["Roughness"])
+
+    metallic_ramp = nodes.new("ShaderNodeValToRGB")
+    metallic_ramp.label = "Photo-derived metallic"
+    metallic_ramp.color_ramp.interpolation = "EASE"
+    metallic_ramp.color_ramp.elements[0].position = 0.64
+    metallic_ramp.color_ramp.elements[0].color = (0.05, 0.05, 0.05, 1.0)
+    metallic_ramp.color_ramp.elements[1].position = 0.90
+    metallic_ramp.color_ramp.elements[1].color = (0.82, 0.82, 0.82, 1.0)
+    links.new(luminance.outputs["Val"], metallic_ramp.inputs["Fac"])
+    links.new(metallic_ramp.outputs["Color"], shader.inputs["Metallic"])
+
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.18
+    bump.inputs["Distance"].default_value = 0.018
+    bump.label = "Subtle photo relief"
+    links.new(luminance.outputs["Val"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+    return material
+
+def apply_photo_projection_material(image_path):
+    material = create_photo_projection_material(image_path)
+    for obj in mesh_objects():
+        obj.data.materials.clear()
+        obj.data.materials.append(material)
+        for polygon in obj.data.polygons:
+            polygon.material_index = 0
+
+def project_photo_from_front_view():
+    objects = mesh_objects()
+    vertices = [
+        obj.matrix_world @ vertex.co
+        for obj in objects
+        for vertex in obj.data.vertices
+    ]
+    if not vertices:
+        raise RuntimeError("Cannot project the reference image onto an empty model.")
+    minimum_x = min(point.x for point in vertices)
+    maximum_x = max(point.x for point in vertices)
+    minimum_z = min(point.z for point in vertices)
+    maximum_z = max(point.z for point in vertices)
+    width = maximum_x - minimum_x
+    height = maximum_z - minimum_z
+    if width <= 1e-8 or height <= 1e-8:
+        raise RuntimeError("The image-to-3D mesh has no usable frontal projection bounds.")
+
+    for obj in objects:
+        uv_layer = obj.data.uv_layers.active
+        if uv_layer is None:
+            uv_layer = obj.data.uv_layers.new(name="PhotoProjection")
+        else:
+            uv_layer.name = "PhotoProjection"
+        for polygon in obj.data.polygons:
+            for loop_index in polygon.loop_indices:
+                vertex = obj.data.vertices[obj.data.loops[loop_index].vertex_index]
+                point = obj.matrix_world @ vertex.co
+                uv_layer.data[loop_index].uv = (
+                    (point.x - minimum_x) / width,
+                    (point.z - minimum_z) / height,
+                )
+
+def select_mesh_for_baking(obj):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    if obj.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+def create_bake_target(material, name, non_color=False):
+    image = bpy.data.images.new(
+        name=name,
+        width=1024,
+        height=1024,
+        alpha=False,
+        float_buffer=False,
+    )
+    if non_color:
+        image.colorspace_settings.name = "Non-Color"
+    node = material.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image = image
+    node.label = name
+    for candidate in material.node_tree.nodes:
+        candidate.select = candidate == node
+    material.node_tree.nodes.active = node
+    return image, node
+
+def bake_scalar_texture(obj, material, shader, input_name, image_name):
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    output = next(
+        node for node in nodes
+        if node.type == "OUTPUT_MATERIAL" and node.is_active_output
+    )
+    surface = output.inputs["Surface"]
+    previous_surface_links = [
+        (link.from_socket, link.to_socket) for link in list(surface.links)
+    ]
+    input_socket = shader.inputs[input_name]
+    input_links = list(input_socket.links)
+    image, image_node = create_bake_target(material, image_name, True)
+    emission = nodes.new("ShaderNodeEmission")
+    if input_links:
+        links.new(input_links[0].from_socket, emission.inputs["Color"])
+    else:
+        value = float(input_socket.default_value)
+        emission.inputs["Color"].default_value = (value, value, value, 1.0)
+    for link in list(surface.links):
+        links.remove(link)
+    links.new(emission.outputs["Emission"], surface)
+    try:
+        select_mesh_for_baking(obj)
+        bpy.ops.object.bake(type="EMIT")
+    finally:
+        for link in list(surface.links):
+            links.remove(link)
+        for from_socket, to_socket in previous_surface_links:
+            links.new(from_socket, to_socket)
+        nodes.remove(emission)
+
+    image.file_format = "PNG"
+    image.pack()
+    for link in list(input_socket.links):
+        links.remove(link)
+    links.new(image_node.outputs["Color"], input_socket)
+    return image_node
+
+def bake_photo_projection_materials():
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 16
+    scene.render.bake.margin = 8
+    scene.render.bake.use_pass_direct = False
+    scene.render.bake.use_pass_indirect = False
+    scene.render.bake.use_pass_color = True
+
+    for obj in mesh_objects():
+        select_mesh_for_baking(obj)
+        for material in obj.data.materials:
+            if not material or material.name != "ImageTo3D_PhotoProjection":
+                continue
+            if not obj.data.uv_layers:
+                raise RuntimeError("Photo projection baking requires UV coordinates.")
+            nodes = material.node_tree.nodes
+            links = material.node_tree.links
+            shader = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+            output = next(
+                node for node in nodes
+                if node.type == "OUTPUT_MATERIAL" and node.is_active_output
+            )
+            surface = output.inputs["Surface"]
+            original_surface_links = [
+                (link.from_socket, link.to_socket) for link in list(surface.links)
+            ]
+            base_image, base_node = create_bake_target(
+                material,
+                material.name + "_baked_basecolor",
+            )
+            try:
+                bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"})
+            finally:
+                for link in list(surface.links):
+                    links.remove(link)
+                for from_socket, to_socket in original_surface_links:
+                    links.new(from_socket, to_socket)
+            base_image.file_format = "PNG"
+            base_image.pack()
+            base_socket = shader.inputs["Base Color"]
+            for link in list(base_socket.links):
+                links.remove(link)
+            links.new(base_node.outputs["Color"], base_socket)
+
+            bake_scalar_texture(
+                obj,
+                material,
+                shader,
+                "Roughness",
+                material.name + "_baked_roughness",
+            )
+            bake_scalar_texture(
+                obj,
+                material,
+                shader,
+                "Metallic",
+                material.name + "_baked_metallic",
+            )
+
+            normal_image, normal_node = create_bake_target(
+                material,
+                material.name + "_baked_normal",
+                True,
+            )
+            select_mesh_for_baking(obj)
+            bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT")
+            normal_image.file_format = "PNG"
+            normal_image.pack()
+            normal_map = nodes.new("ShaderNodeNormalMap")
+            normal_map.space = "TANGENT"
+            normal_map.inputs["Strength"].default_value = 0.55
+            links.new(normal_node.outputs["Color"], normal_map.inputs["Color"])
+            normal_socket = shader.inputs["Normal"]
+            for link in list(normal_socket.links):
+                links.remove(link)
+            links.new(normal_map.outputs["Normal"], normal_socket)
+
+            source_nodes = [
+                node for node in nodes
+                if node.label in {
+                    "Photo projection source",
+                    "Photo alpha over matte graphite",
+                    "Photo-derived luminance",
+                    "Photo-derived roughness",
+                    "Photo-derived metallic",
+                    "Subtle photo relief",
+                }
+            ]
+            source_images = [
+                node.image for node in source_nodes
+                if node.type == "TEX_IMAGE" and node.image
+            ]
+            for node in source_nodes:
+                nodes.remove(node)
+            for image in source_images:
+                if image.users == 0:
+                    bpy.data.images.remove(image)
+
 def join_meshes_by_material():
     groups = {}
     for obj in mesh_objects():
@@ -231,7 +510,14 @@ for block in bpy.data.meshes:
 
 if IMAGE_TO_3D_GLB_PATH:
     bpy.ops.import_scene.gltf(filepath=IMAGE_TO_3D_GLB_PATH)
-    apply_image_model_fallback_material()
+    if (
+        os.path.isfile(IMAGE_TO_3D_CLEAN_IMAGE_PATH)
+        and not has_imported_textures()
+    ):
+        apply_photo_projection_material(IMAGE_TO_3D_CLEAN_IMAGE_PATH)
+        IMAGE_PROJECTION_ENABLED = True
+    else:
+        apply_image_model_fallback_material()
 else:
     exec(compile(__USER_SCRIPT__, "<trusted-blender-model-script>", "exec"), globals())
 
@@ -253,10 +539,15 @@ for obj in mesh_objects():
 if ORIENT_TO_Y_UP:
     orient_y_up_model_for_blender()
 if IMAGE_TO_3D_GLB_PATH:
+    center_model_and_apply_transforms()
+    if IMAGE_PROJECTION_ENABLED:
+        project_photo_from_front_view()
     yaw_image_model_for_three_quarter()
 center_model_and_apply_transforms()
 join_meshes_by_material()
 triangle_count = reduce_triangle_count()
+if IMAGE_PROJECTION_ENABLED:
+    bake_photo_projection_materials()
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(
     filepath=OUTPUT_PATH,

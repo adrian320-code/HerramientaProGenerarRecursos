@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08100f">
+  <meta name="description" content="TacnaLaptop: una experiencia scrollytelling para mostrar el comercio y la gestión de hardware en tiempo real.">
+  <title>TacnaLaptop — Una tienda en movimiento</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #edf4ef;
+      --muted: #9eaaa2;
+      --quiet: #687670;
+      --line: rgba(209, 222, 209, .16);
+      --green: #10d47d;
+      --mint: #a6edc7;
+      --amber: #f0a256;
+      --bg: #08100f;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      scroll-behavior: smooth;
+    }
+
+    * { box-sizing: border-box; }
+    body { min-width: 320px; margin: 0; overflow-x: hidden; background: var(--bg); }
+    ::selection { color: #04120b; background: var(--green); }
+    a { color: inherit; }
+    button { color: inherit; font: inherit; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+
+    .world {
+      position: fixed;
+      z-index: 0;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .atmosphere {
+      position: fixed;
+      z-index: 1;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 50% 46%, transparent 13%, rgba(3, 8, 8, .14) 52%, rgba(3, 7, 7, .65) 100%),
+        linear-gradient(90deg, rgba(5, 11, 10, .45), transparent 40%, transparent 68%, rgba(5, 11, 10, .25));
+      pointer-events: none;
+    }
+    .wordmark-backdrop {
+      position: fixed;
+      z-index: 1;
+      top: 28%;
+      left: 50%;
+      width: max-content;
+      color: rgba(208, 235, 217, .035);
+      font-size: clamp(5rem, 19vw, 19rem);
+      font-weight: 920;
+      letter-spacing: -.105em;
+      line-height: .8;
+      white-space: nowrap;
+      pointer-events: none;
+      transform: translate3d(calc(-50% + var(--px, 0px)), var(--py, 0px), 0);
+      will-change: transform;
+      user-select: none;
+    }
+    .page { position: relative; z-index: 2; }
+    .wrap { width: min(1360px, calc(100% - 72px)); margin-inline: auto; }
+
+    .topbar {
+      position: fixed;
+      z-index: 10;
+      inset: 15px 0 auto;
+      display: flex;
+      width: min(1360px, calc(100% - 48px));
+      min-height: 60px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-inline: auto;
+      padding: 9px 13px 9px 17px;
+      border: 1px solid rgba(205, 223, 207, .19);
+      border-radius: 999px;
+      background: rgba(8, 16, 15, .66);
+      box-shadow: 0 12px 55px rgba(0, 0, 0, .17);
+      backdrop-filter: blur(18px);
+    }
+    .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; }
+    .brand-icon {
+      display: grid;
+      width: 31px;
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid rgba(16, 212, 125, .64);
+      border-radius: 10px;
+      color: var(--green);
+      font-size: .64rem;
+      font-weight: 900;
+      letter-spacing: -.08em;
+      box-shadow: 0 0 22px rgba(16, 212, 125, .1), inset 0 0 14px rgba(16, 212, 125, .08);
+    }
+    .brand-name { font-size: .79rem; font-weight: 830; letter-spacing: -.035em; }
+    .brand-tag, .meta, .kicker, .counter, .micro, .nav-label, .eyebrow {
+      font-family: var(--mono);
+      font-size: .61rem;
+      font-weight: 650;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .brand-tag { margin-left: 9px; color: #75827b; letter-spacing: .07em; }
+    .top-link {
+      display: inline-flex;
+      min-height: 38px;
+      align-items: center;
+      gap: 9px;
+      padding: 0 14px;
+      border: 1px solid rgba(16, 212, 125, .44);
+      border-radius: 99px;
+      background: rgba(16, 212, 125, .08);
+      color: #ddf9e8;
+      font-size: .68rem;
+      font-weight: 750;
+      text-decoration: none;
+      transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease;
+    }
+    .top-link:hover { transform: translateY(-2px); border-color: var(--green); box-shadow: 0 0 26px rgba(16, 212, 125, .15); }
+    .top-link b { color: var(--green); font-size: .95rem; }
+    .top-status { display: flex; align-items: center; gap: 9px; margin-left: auto; color: #8e9d94; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+
+    .journey { position: relative; }
+    .chapter {
+      position: relative;
+      display: grid;
+      min-height: 100svh;
+      align-items: center;
+      padding: clamp(108px, 14vh, 156px) 0 clamp(114px, 15vh, 155px);
+      isolation: isolate;
+    }
+    .chapter::before {
+      position: absolute;
+      z-index: 0;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(8, 16, 15, .91) 0%, rgba(8, 16, 15, .7) 31%, rgba(8, 16, 15, .08) 67%, rgba(8, 16, 15, .12) 100%);
+      content: "";
+      pointer-events: none;
+      transition: opacity .6s ease;
+    }
+    .chapter:nth-child(odd)::before { background: linear-gradient(270deg, rgba(8, 16, 15, .91) 0%, rgba(8, 16, 15, .7) 31%, rgba(8, 16, 15, .08) 67%, rgba(8, 16, 15, .12) 100%); }
+    .chapter-inner { position: relative; z-index: 1; display: grid; width: min(1360px, calc(100% - 72px)); grid-template-columns: minmax(0, 1fr) minmax(170px, .42fr); align-items: center; gap: 9vw; margin-inline: auto; }
+    .chapter[data-side="right"] .chapter-inner { grid-template-columns: minmax(170px, .42fr) minmax(0, 1fr); }
+    .chapter[data-side="right"] .chapter-copy { grid-column: 2; grid-row: 1; }
+    .chapter[data-side="right"] .chapter-aside { grid-column: 1; grid-row: 1; }
+    .chapter-copy { max-width: 590px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 11px; margin: 0 0 22px; color: var(--mint); }
+    .eyebrow::before { width: 22px; height: 1px; background: var(--green); content: ""; box-shadow: 0 0 10px rgba(16, 212, 125, .7); }
+    .counter { display: inline-block; margin-right: 10px; color: var(--green); }
+    .chapter h1, .chapter h2 {
+      margin: 0;
+      font-size: clamp(3.1rem, 7.3vw, 7.6rem);
+      font-weight: 780;
+      letter-spacing: -.092em;
+      line-height: .88;
+      text-wrap: balance;
+      font-variation-settings: "wght" 780;
+      transition: font-weight .45s ease, font-variation-settings .45s ease;
+    }
+    .chapter.is-active h1, .chapter.is-active h2 { font-weight: 880; font-variation-settings: "wght" 880; }
+    .chapter h2 { font-size: clamp(2.8rem, 6vw, 6rem); }
+    .accent { color: var(--green); }
+    .variable-word { display: inline-block; font-weight: 530; transition: font-weight .45s cubic-bezier(.2,.7,.2,1); }
+    .variable-word:hover, .chapter.is-active .variable-word { font-weight: 900; }
+    .masked-word {
+      color: transparent;
+      background:
+        linear-gradient(110deg, rgba(255,255,255,.92), rgba(175,255,210,.66) 33%, rgba(16,212,125,.98) 50%, rgba(226,255,236,.82) 62%, rgba(94,198,150,.7)),
+        repeating-linear-gradient(0deg, transparent 0 8px, rgba(7,22,17,.4) 9px 10px);
+      background-size: 220% 100%, 100% 100%;
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: mask-shift 7s ease-in-out infinite alternate;
+    }
+    @keyframes mask-shift { to { background-position: 100% 0, 0 0; } }
+    .lede { max-width: 510px; margin: 23px 0 0; color: #a9b5ad; font-size: clamp(.92rem, 1.25vw, 1.08rem); line-height: 1.8; }
+    .lede strong { color: #ecf7ef; font-weight: 650; }
+    .chapter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .button-primary, .button-quiet {
+      display: inline-flex;
+      min-height: 45px;
+      align-items: center;
+      justify-content: center;
+      gap: 11px;
+      padding: 0 16px;
+      border: 1px solid rgba(16, 212, 125, .57);
+      border-radius: 99px;
+      background: linear-gradient(110deg, rgba(16, 212, 125, .2), rgba(16, 212, 125, .08));
+      color: #e8fff0;
+      font-size: .7rem;
+      font-weight: 760;
+      text-decoration: none;
+      transition: transform .24s ease, box-shadow .24s ease;
+    }
+    .button-primary:hover, .button-quiet:hover { transform: translateY(-2px); box-shadow: 0 8px 26px rgba(16, 212, 125, .14); }
+    .button-primary b { color: var(--green); font-size: .95rem; }
+    .button-quiet { border-color: rgba(207, 224, 211, .2); background: rgba(10, 20, 17, .54); color: #bdc9c1; }
+
+    .chapter-aside { align-self: end; justify-self: end; width: min(270px, 100%); margin-bottom: 12px; }
+    .data-card {
+      padding: 18px;
+      border: 1px solid rgba(218, 234, 219, .18);
+      border-radius: 14px;
+      background: rgba(11, 19, 17, .55);
+      box-shadow: 0 20px 70px rgba(0, 0, 0, .19);
+      backdrop-filter: blur(17px);
+    }
+    .data-card-header { display: flex; align-items: center; justify-content: space-between; gap: 9px; color: #90a197; font: 650 .56rem/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+    .data-card-header i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .data-value { margin: 18px 0 6px; color: #edf8ef; font-size: 2rem; font-weight: 770; letter-spacing: -.08em; }
+    .data-value em { color: var(--green); font-style: normal; }
+    .data-note { margin: 0; color: #87958d; font-size: .66rem; line-height: 1.65; }
+    .mini-bars { display: flex; height: 38px; align-items: end; gap: 5px; margin-top: 16px; }
+    .mini-bars i { flex: 1; height: var(--h); border-radius: 3px 3px 1px 1px; background: linear-gradient(0deg, rgba(16,212,125,.17), rgba(16,212,125,.78)); }
+    .data-list { display: grid; gap: 10px; margin-top: 15px; }
+    .data-row { display: flex; justify-content: space-between; gap: 12px; color: #95a39a; font-size: .64rem; }
+    .data-row b { color: #dcebe0; font-weight: 680; }
+    .pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid rgba(16,212,125,.25); border-radius: 99px; background: rgba(16,212,125,.07); color: #b7ebcc; font: 650 .55rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+    .pill::before { width: 5px; height: 5px; border-radius: 50%; background: var(--green); content: ""; }
+    .footnote { margin-top: 13px; color: #718078; font: 600 .55rem/1.6 var(--mono); letter-spacing: .04em; }
+
+    .ticker {
+      position: relative;
+      z-index: 2;
+      overflow: hidden;
+      padding: 15px 0 16px;
+      border-block: 1px solid rgba(206, 225, 209, .12);
+      background: rgba(5, 12, 10, .7);
+    }
+    .ticker-track { display: flex; width: max-content; animation: ticker-scroll 28s linear infinite; }
+    .ticker-group { display: inline-flex; align-items: center; gap: 28px; padding-right: 28px; color: #d4e4d8; font-size: clamp(.78rem, 1.2vw, 1rem); font-weight: 720; letter-spacing: .15em; text-transform: uppercase; white-space: nowrap; }
+    .ticker-group b { color: var(--green); font-size: 1.15rem; }
+    @keyframes ticker-scroll { to { transform: translateX(-50%); } }
+
+    .screen-panel {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(212, 230, 215, .22);
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(20, 32, 27, .88), rgba(7, 13, 12, .91));
+      box-shadow: 0 24px 80px rgba(0, 0, 0, .26), inset 0 1px rgba(255,255,255,.04);
+    }
+    .screen-panel::after {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, transparent 28%, rgba(255,255,255,.14) 49%, transparent 58%);
+      content: "";
+      opacity: .58;
+      pointer-events: none;
+      transform: translateX(-130%);
+      transition: transform .9s cubic-bezier(.2,.7,.2,1);
+    }
+    .chapter.is-active .screen-panel::after { transform: translateX(130%); }
+    .panel-top { display: flex; height: 37px; align-items: center; justify-content: space-between; padding: 0 13px; border-bottom: 1px solid rgba(211,229,214,.12); color: #84938a; font: 600 .53rem/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+    .panel-lights { display: flex; gap: 5px; }
+    .panel-lights i { width: 6px; height: 6px; border-radius: 50%; background: #617069; }
+    .panel-lights i:first-child { background: var(--green); box-shadow: 0 0 9px rgba(16,212,125,.75); }
+    .mock-store { padding: 15px; }
+    .mock-store-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 0 13px; border-bottom: 1px solid rgba(211,229,214,.12); }
+    .mock-logo { color: #eff8ef; font-size: .7rem; font-weight: 800; }
+    .mock-logo b { color: var(--green); }
+    .mock-links { color: #8b9b91; font-size: .48rem; }
+    .mock-search { width: 72px; height: 17px; border: 1px solid rgba(205,225,209,.17); border-radius: 9px; }
+    .mock-hero { position: relative; padding: 18px 0 14px; }
+    .mock-hero small { color: var(--green); font: 600 .46rem/1.3 var(--mono); letter-spacing: .1em; }
+    .mock-hero strong { display: block; margin-top: 7px; color: #f2f7f1; font-size: clamp(.9rem, 1.4vw, 1.27rem); letter-spacing: -.06em; line-height: 1; }
+    .mock-hero span { display: block; margin-top: 7px; color: #8c9a91; font-size: .48rem; }
+    .mock-product-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .mock-product { min-width: 0; padding: 7px; border: 1px solid rgba(204,225,207,.12); border-radius: 7px; background: rgba(245,255,242,.025); }
+    .mock-device { position: relative; height: 52px; margin-bottom: 7px; overflow: hidden; border: 1px solid rgba(16,212,125,.24); border-radius: 5px; background: radial-gradient(ellipse at 50% 35%, rgba(36,111,76,.28), transparent 72%), #101a16; }
+    .mock-device::before { position: absolute; top: 13px; left: 50%; width: 41px; height: 25px; border: 1px solid rgba(202,225,207,.5); border-radius: 3px; background: linear-gradient(130deg, rgba(16,212,125,.17), rgba(13,25,20,.4)); content: ""; transform: translateX(-50%) skewY(-5deg); }
+    .mock-device::after { position: absolute; bottom: 8px; left: 50%; width: 51px; height: 3px; border-radius: 5px; background: #b6c8bc; content: ""; transform: translateX(-50%); }
+    .mock-product small { display: block; overflow: hidden; color: #b9c9bd; font-size: .48rem; text-overflow: ellipsis; white-space: nowrap; }
+    .mock-product b { display: block; margin-top: 4px; color: var(--mint); font-size: .52rem; }
+    .mock-chip { display: inline-block; margin-top: 9px; padding: 5px 7px; border: 1px solid rgba(16,212,125,.22); border-radius: 99px; color: #a8c9b4; font: 600 .46rem/1 var(--mono); }
+
+    .admin-view { padding: 14px; }
+    .admin-nav { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid rgba(211,229,214,.12); }
+    .admin-title { color: #edf7ee; font-size: .72rem; font-weight: 750; }
+    .admin-title small { display: block; margin-top: 4px; color: #829187; font-size: .49rem; font-weight: 500; }
+    .admin-actions { width: 54px; height: 16px; border-radius: 8px; background: rgba(16,212,125,.17); }
+    .admin-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 12px; }
+    .admin-stat { min-width: 0; padding: 9px 7px; border: 1px solid rgba(208,226,210,.12); border-radius: 7px; background: rgba(242,255,240,.025); }
+    .admin-stat small { display: block; overflow: hidden; color: #85958a; font: 550 .43rem/1.3 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+    .admin-stat b { display: block; margin-top: 7px; color: #e7f3e8; font-size: .65rem; }
+    .admin-stat i { color: var(--green); font-size: .45rem; font-style: normal; }
+    .admin-chart { display: flex; height: 72px; align-items: end; gap: 5px; margin-top: 13px; padding: 8px 9px 0; border: 1px solid rgba(208,226,210,.12); border-radius: 7px; background: rgba(242,255,240,.02); }
+    .admin-chart i { flex: 1; height: var(--h); border-radius: 3px 3px 0 0; background: linear-gradient(0deg, rgba(16,212,125,.15), rgba(16,212,125,.8)); }
+
+    .chapter-nav {
+      position: fixed;
+      z-index: 10;
+      inset: auto 0 18px;
+      display: flex;
+      width: min(920px, calc(100% - 44px));
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      margin-inline: auto;
+      padding: 8px;
+      border: 1px solid rgba(207, 225, 209, .19);
+      border-radius: 99px;
+      background: rgba(8, 16, 15, .72);
+      box-shadow: 0 12px 55px rgba(0,0,0,.2);
+      backdrop-filter: blur(18px);
+    }
+    .chapter-button {
+      display: flex;
+      min-width: 0;
+      min-height: 37px;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 99px;
+      background: transparent;
+      color: #78877e;
+      cursor: pointer;
+      transition: background .25s ease, color .25s ease;
+    }
+    .chapter-button:hover { color: #d8e8da; }
+    .chapter-button[aria-current="step"] { background: rgba(16,212,125,.13); color: #daf7e4; }
+    .chapter-button .nav-index { color: var(--green); font: 700 .56rem/1 var(--mono); }
+    .chapter-button .nav-label { overflow: hidden; font-size: .53rem; letter-spacing: .07em; text-overflow: ellipsis; white-space: nowrap; }
+    .nav-progress { position: absolute; top: -1px; left: 9px; width: calc(100% - 18px); height: 1px; overflow: hidden; border-radius: 1px; background: rgba(205,225,209,.1); pointer-events: none; }
+    .nav-progress span { display: block; width: 0; height: 100%; background: var(--green); box-shadow: 0 0 9px var(--green); transition: width .16s linear; }
+
+    .credits {
+      position: relative;
+      padding: 37px 0 110px;
+      border-top: 1px solid rgba(207,225,209,.14);
+      background: rgba(5, 11, 10, .86);
+    }
+    .credits-inner { display: flex; align-items: end; justify-content: space-between; gap: 25px; }
+    .credits strong { display: block; margin-bottom: 8px; color: #e2eee4; font-size: .8rem; }
+    .credits p { max-width: 740px; margin: 0; color: #86948b; font-size: .68rem; line-height: 1.8; }
+    .credits-meta { color: #637168; font: 600 .55rem/1.8 var(--mono); letter-spacing: .08em; text-align: right; text-transform: uppercase; }
+    .qr-slot { display: flex; align-items: center; gap: 11px; margin-top: 16px; color: #8c9a90; font: 600 .53rem/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+    .qr-box { display: grid; width: 44px; height: 44px; place-items: center; border: 1px dashed rgba(16,212,125,.57); border-radius: 8px; color: var(--green); font-size: .48rem; }
+
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .75s ease, transform .75s cubic-bezier(.2,.7,.2,1); }
+    .reveal.is-visible { opacity: 1; transform: translateY(0); }
+    .split-char { display: inline-block; opacity: 0; transform: translateY(45%) rotate(5deg); transition: opacity .5s ease, transform .65s cubic-bezier(.2,.7,.2,1); transition-delay: calc(var(--i) * 18ms); }
+    .is-visible .split-char { opacity: 1; transform: translateY(0) rotate(0); }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    @media (max-width: 850px) {
+      .wrap, .chapter-inner { width: min(100% - 40px, 700px); }
+      .chapter { padding-top: 120px; padding-bottom: 128px; }
+      .chapter-inner, .chapter[data-side="right"] .chapter-inner { grid-template-columns: minmax(0, 1fr); gap: 25px; }
+      .chapter[data-side="right"] .chapter-copy, .chapter[data-side="right"] .chapter-aside { grid-column: 1; grid-row: auto; }
+      .chapter-aside { justify-self: start; width: min(300px, 82%); margin-bottom: 0; }
+      .chapter:nth-child(even) .chapter-aside { justify-self: end; }
+      .chapter h1 { font-size: clamp(3.8rem, 14vw, 7rem); }
+      .chapter h2 { font-size: clamp(3.1rem, 11vw, 5.2rem); }
+      .chapter::before, .chapter:nth-child(odd)::before { background: linear-gradient(90deg, rgba(8,16,15,.88), rgba(8,16,15,.59) 65%, rgba(8,16,15,.24)); }
+      .chapter-nav { width: calc(100% - 24px); bottom: 10px; padding: 6px; }
+      .chapter-button { min-height: 36px; gap: 4px; padding-inline: 5px; }
+      .chapter-button .nav-label { font-size: .47rem; letter-spacing: .02em; }
+      .chapter-button .nav-index { font-size: .5rem; }
+    }
+    @media (max-width: 520px) {
+      .topbar { top: 9px; width: calc(100% - 18px); min-height: 52px; gap: 8px; padding: 6px 7px 6px 11px; }
+      .brand { gap: 8px; }
+      .brand-icon { width: 27px; border-radius: 8px; }
+      .brand-name { font-size: .67rem; }
+      .brand-tag, .top-status { display: none; }
+      .top-link { min-height: 34px; padding-inline: 11px; font-size: .58rem; }
+      .wrap, .chapter-inner { width: calc(100% - 34px); }
+      .chapter { min-height: 100svh; padding-top: 102px; padding-bottom: 110px; }
+      .chapter h1 { font-size: clamp(3.35rem, 17vw, 5.4rem); }
+      .chapter h2 { font-size: clamp(2.85rem, 13.2vw, 4.5rem); }
+      .eyebrow { margin-bottom: 17px; font-size: .53rem; }
+      .lede { margin-top: 18px; font-size: .85rem; }
+      .chapter-aside { width: min(278px, 92%); }
+      .data-card { padding: 14px; }
+      .chapter-nav { justify-content: space-between; }
+      .chapter-button { flex: 0 1 auto; width: 45px; }
+      .chapter-button .nav-label { display: none; }
+      .chapter-button .nav-index { font-size: .58rem; }
+      .credits { padding-bottom: 98px; }
+      .credits-inner { align-items: start; flex-direction: column; }
+      .credits-meta { text-align: left; }
+      .mock-store { padding: 11px; }
+      .mock-device { height: 42px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .reveal { opacity: 1; transform: none; }
+      .split-char { opacity: 1; transform: none; }
+    }
+    @media print {
+      :root { color-scheme: light; --ink: #111; --bg: #fff; }
+      body { background: #fff; color: #111; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .world, .atmosphere, .wordmark-backdrop, .top-status, .chapter-nav, .ticker { display: none !important; }
+      .topbar { position: static; width: calc(100% - 40px); margin-block: 12px; background: #fff; color: #111; box-shadow: none; }
+      .chapter { min-height: 0; padding-block: 30px; break-inside: avoid; }
+      .chapter::before { display: none; }
+      .chapter-inner { width: calc(100% - 40px); }
+      .chapter h1, .chapter h2, .credits strong { color: #111; }
+      .lede, .data-note, .credits p { color: #38443c; }
+      .data-card, .screen-panel { background: #f3f6f3; color: #111; box-shadow: none; }
+      .credits { padding-bottom: 25px; background: #fff; }
+    }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.176.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <canvas class="world" id="world" aria-hidden="true"></canvas>
+  <div class="atmosphere" aria-hidden="true"></div>
+  <div class="wordmark-backdrop" aria-hidden="true">TACNALAPTOP</div>
+
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="#inicio" aria-label="TacnaLaptop, inicio">
+        <span class="brand-icon">TL</span>
+        <span class="brand-name">TacnaLaptop</span>
+        <span class="brand-tag">Hardware commerce</span>
+      </a>
+      <span class="top-status meta"><i class="status-dot"></i>Inventario sincronizado</span>
+      <a class="top-link" href="https://apstivigil.edu.pe/2026/disenoweb/nocturno/202648/tienda/public/" target="_blank" rel="noreferrer">Ver sistema en vivo <b aria-hidden="true">↗</b></a>
+    </header>
+
+    <main>
+      <div class="journey" id="journey">
+        <section class="chapter is-active" id="inicio" data-act="0" data-side="left" aria-labelledby="title-hero">
+          <div class="chapter-inner">
+            <div class="chapter-copy">
+              <p class="eyebrow"><span class="counter">00 / 04</span> APSTI · IESP Vigil 2026</p>
+              <h1 id="title-hero">Tu tienda,<br><span class="masked-word" data-scramble="en movimiento">en movimiento</span></h1>
+              <p class="lede">E-Commerce y control de inventario en tiempo real para tiendas de hardware. <strong>Una experiencia que conecta cada producto con cada decisión.</strong></p>
+              <div class="chapter-actions">
+                <a class="button-primary" href="https://apstivigil.edu.pe/2026/disenoweb/nocturno/202648/tienda/public/" target="_blank" rel="noreferrer">Explorar TacnaLaptop <b aria-hidden="true">↗</b></a>
+                <span class="pill">Tienda + CMS</span>
+              </div>
+              <div class="qr-slot"><span class="qr-box"><!-- SLOT_QR -->QR</span><span>Escanea para<br>visitar la tienda</span></div>
+            </div>
+            <aside class="chapter-aside reveal">
+              <div class="data-card">
+                <div class="data-card-header"><span>Una operación, en vivo</span><i></i></div>
+                <div class="data-value"><em>360°</em></div>
+                <p class="data-note">Catálogo, stock, pedidos y reportes en una plataforma conectada.</p>
+                <div class="mini-bars" aria-hidden="true"><i style="--h:35%"></i><i style="--h:58%"></i><i style="--h:46%"></i><i style="--h:76%"></i><i style="--h:62%"></i><i style="--h:94%"></i><i style="--h:81%"></i><i style="--h:100%"></i></div>
+                <div class="footnote">Arrastra el diorama · usa la navegación inferior</div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <div class="ticker" aria-label="Catálogo, control y crecimiento">
+          <div class="ticker-track" aria-hidden="true">
+            <div class="ticker-group"><span>Catálogo vivo</span><b>✳</b><span>Stock confiable</span><b>✳</b><span>Pedidos claros</span><b>✳</b><span>Decisiones rápidas</span><b>✳</b></div>
+            <div class="ticker-group"><span>Catálogo vivo</span><b>✳</b><span>Stock confiable</span><b>✳</b><span>Pedidos claros</span><b>✳</b><span>Decisiones rápidas</span><b>✳</b></div>
+          </div>
+        </div>
+
+        <section class="chapter" id="catalogo" data-act="1" data-side="right" aria-labelledby="title-catalog">
+          <div class="chapter-inner">
+            <div class="chapter-copy reveal">
+              <p class="eyebrow"><span class="counter">01 / 04</span> Portal público · B2C</p>
+              <h2 id="title-catalog" data-split>Encuentra el<br><span class="accent">equipo exacto.</span></h2>
+              <p class="lede">Un catálogo claro para comparar laptops y hardware con filtros por <strong>marca, modelo, categoría y precio</strong>. Cada ficha muestra disponibilidad actual.</p>
+              <div class="chapter-actions">
+                <span class="pill">Filtros útiles</span><span class="pill">Libro de Reclamaciones</span>
+              </div>
+            </div>
+            <aside class="chapter-aside reveal">
+              <div class="screen-panel">
+                <div class="panel-top"><span class="panel-lights"><i></i><i></i><i></i></span><span>tienda / productos</span><span>01</span></div>
+                <div class="mock-store">
+                  <!-- SLOT_IMAGEN_TIENDA: reemplazar este mock por una captura 16:9 de la tienda. -->
+                  <div class="mock-store-nav"><span class="mock-logo">Tacna<b>·</b>Laptop</span><span class="mock-links">Laptops &nbsp; Componentes &nbsp; Ofertas</span><span class="mock-search"></span></div>
+                  <div class="mock-hero"><small>TECNOLOGÍA PARA LLEGAR MÁS LEJOS</small><strong>Potencia para tu siguiente nivel.</strong><span>Encuentra tu próximo equipo.</span></div>
+                  <div class="mock-product-grid">
+                    <div class="mock-product"><div class="mock-device"></div><small>Laptop Creator 15</small><b>S/ 4,299</b></div>
+                    <div class="mock-product"><div class="mock-device"></div><small>Laptop Pro 14</small><b>S/ 3,799</b></div>
+                    <div class="mock-product"><div class="mock-device"></div><small>Workstation Giga</small><b>S/ 6,490</b></div>
+                  </div>
+                  <span class="mock-chip">Stock disponible · Tacna</span>
+                </div>
+              </div>
+              <p class="footnote">Explora · filtra · compara · compra</p>
+            </aside>
+          </div>
+        </section>
+
+        <section class="chapter" id="inventario" data-act="2" data-side="left" aria-labelledby="title-stock">
+          <div class="chapter-inner">
+            <div class="chapter-copy reveal">
+              <p class="eyebrow"><span class="counter">02 / 04</span> Inventario sincronizado</p>
+              <h2 id="title-stock">Stock real.<br><span class="masked-word">Cero sorpresas.</span></h2>
+              <p class="lede">La validación síncrona y el bloqueo <strong>SELECT FOR UPDATE</strong> protegen carrito y checkout para evitar vender unidades que ya no están disponibles.</p>
+              <div class="chapter-actions"><span class="pill">Validación transaccional</span><span class="pill">Actualización autónoma</span></div>
+            </div>
+            <aside class="chapter-aside reveal">
+              <div class="data-card">
+                <div class="data-card-header"><span>Disponibilidad sincronizada</span><i></i></div>
+                <div class="data-value"><em>0 %</em></div>
+                <p class="data-note">Sobreventa con stock confirmado y validación en el flujo de compra.</p>
+                <div class="data-list">
+                  <div class="data-row"><span>Laptop Creator 15</span><b>08 unidades</b></div>
+                  <div class="data-row"><span>RTX 4070</span><b>03 unidades</b></div>
+                  <div class="data-row"><span>SSD NVMe 2 TB</span><b>12 unidades</b></div>
+                </div>
+                <div class="footnote">CMS → inventario → checkout</div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="chapter" id="checkout" data-act="3" data-side="right" aria-labelledby="title-checkout">
+          <div class="chapter-inner">
+            <div class="chapter-copy reveal">
+              <p class="eyebrow"><span class="counter">03 / 04</span> Ventas y seguimiento</p>
+              <h2 id="title-checkout">De la compra<br><span class="accent">al control.</span></h2>
+              <p class="lede">Pedidos con estados logísticos claros y un consolidado financiero automático de las ventas confirmadas.</p>
+              <div class="chapter-actions"><span class="pill">Pedido confirmado</span><span class="pill">Reporte exportable</span></div>
+            </div>
+            <aside class="chapter-aside reveal">
+              <div class="data-card">
+                <div class="data-card-header"><span>Cierre financiero</span><i></i></div>
+                <div class="data-value">Reportes <em>&lt; 3 s</em></div>
+                <p class="data-note">Una lectura consolidada para revisar ventas confirmadas y decidir con datos recientes.</p>
+                <div class="data-list">
+                  <div class="data-row"><span>Ventas confirmadas</span><b>S/ 8,420</b></div>
+                  <div class="data-row"><span>Pedidos completados</span><b>24</b></div>
+                  <div class="data-row"><span>Exportación</span><b>Lista</b></div>
+                </div>
+                <div class="mini-bars" aria-hidden="true"><i style="--h:29%"></i><i style="--h:43%"></i><i style="--h:36%"></i><i style="--h:59%"></i><i style="--h:52%"></i><i style="--h:81%"></i><i style="--h:66%"></i><i style="--h:100%"></i></div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="chapter" id="administracion" data-act="4" data-side="left" aria-labelledby="title-admin">
+          <div class="chapter-inner">
+            <div class="chapter-copy reveal">
+              <p class="eyebrow"><span class="counter">04 / 04</span> Panel privado · CMS</p>
+              <h2 id="title-admin">Todo el negocio.<br><span class="masked-word">Una vista.</span></h2>
+              <p class="lede">Gestiona productos, precios, stock, banners y estados de pedidos. Construido con <strong>CodeIgniter 4 + Shield</strong> y roles administrativos separados.</p>
+              <div class="chapter-actions"><span class="pill">CRUD completo</span><span class="pill">Accesos por rol</span><span class="pill">Gestión logística</span></div>
+            </div>
+            <aside class="chapter-aside reveal">
+              <div class="screen-panel">
+                <div class="panel-top"><span class="panel-lights"><i></i><i></i><i></i></span><span>cms / resumen</span><span>04</span></div>
+                <div class="admin-view">
+                  <!-- SLOT_IMAGEN_ADMIN: reemplazar este mock por una captura 16:9 del CMS. -->
+                  <div class="admin-nav"><div class="admin-title">Resumen de operaciones<small>Panel de control / Hoy</small></div><div class="admin-actions"></div></div>
+                  <div class="admin-stats">
+                    <div class="admin-stat"><small>VENTAS HOY</small><b>S/ 8.4k <i>+12%</i></b></div>
+                    <div class="admin-stat"><small>PEDIDOS</small><b>24 <i>activos</i></b></div>
+                    <div class="admin-stat"><small>PRODUCTOS</small><b>1,286</b></div>
+                  </div>
+                  <div class="admin-chart" aria-label="Gráfico ilustrativo de ventas">
+                    <i style="--h:25%"></i><i style="--h:46%"></i><i style="--h:35%"></i><i style="--h:63%"></i><i style="--h:53%"></i><i style="--h:78%"></i><i style="--h:61%"></i><i style="--h:95%"></i><i style="--h:76%"></i><i style="--h:100%"></i><i style="--h:84%"></i>
+                  </div>
+                </div>
+              </div>
+              <p class="footnote">Desarrollado por Kenedy Quispeluza Monasterio</p>
+            </aside>
+          </div>
+        </section>
+      </div>
+
+      <div class="ticker" aria-label="TacnaLaptop, comercio y gestión">
+        <div class="ticker-track" aria-hidden="true">
+          <div class="ticker-group"><span>APSTI · IESP Vigil</span><b>✳</b><span>Tacna, Perú</span><b>✳</b><span>Comercio conectado</span><b>✳</b><span>Hardware para crecer</span><b>✳</b></div>
+          <div class="ticker-group"><span>APSTI · IESP Vigil</span><b>✳</b><span>Tacna, Perú</span><b>✳</b><span>Comercio conectado</span><b>✳</b><span>Hardware para crecer</span><b>✳</b></div>
+        </div>
+      </div>
+
+      <footer class="credits">
+        <div class="credits-inner wrap">
+          <div>
+            <strong>TacnaLaptop <span class="accent">/</span> APSTI · IESP Vigil 2026</strong>
+            <p>Desarrollado por Kenedy Quispeluza Monasterio · Programa de Estudios APSTI · IESP Francisco de Paula Gonzáles Vigil · Tacna, 2026</p>
+          </div>
+          <div class="credits-meta">E-Commerce + Gestión<br>Hardware · Tacna, Perú</div>
+        </div>
+      </footer>
+    </main>
+
+    <nav class="chapter-nav" aria-label="Navegación de la presentación">
+      <div class="nav-progress"><span id="nav-progress"></span></div>
+      <button class="chapter-button" type="button" data-jump="0" aria-current="step"><span class="nav-index">00</span><span class="nav-label">Inicio</span></button>
+      <button class="chapter-button" type="button" data-jump="1"><span class="nav-index">01</span><span class="nav-label">Catálogo</span></button>
+      <button class="chapter-button" type="button" data-jump="2"><span class="nav-index">02</span><span class="nav-label">Inventario</span></button>
+      <button class="chapter-button" type="button" data-jump="3"><span class="nav-index">03</span><span class="nav-label">Ventas</span></button>
+      <button class="chapter-button" type="button" data-jump="4"><span class="nav-index">04</span><span class="nav-label">Panel CMS</span></button>
+    </nav>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+    /* === THREE.JS SCENE + OPTIMIZED MATERIALS === */
+    const canvas = document.querySelector("#world");
+    const mobile = matchMedia("(max-width: 760px)").matches;
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !mobile, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#08100f");
+    scene.fog = new THREE.FogExp2("#08100f", mobile ? 0.026 : 0.021);
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    camera.position.set(0, 9, 15);
+    camera.lookAt(0, 0, 0);
+
+    const hemi = new THREE.HemisphereLight("#e4f4e4", "#202923", 2.3);
+    scene.add(hemi);
+    const keyLight = new THREE.DirectionalLight("#fff1d8", 3.2);
+    keyLight.position.set(-5, 10, 7);
+    scene.add(keyLight);
+    const mintLight = new THREE.PointLight("#10d47d", 24, 21, 1.8);
+    mintLight.position.set(5, 4, 3);
+    scene.add(mintLight);
+    const warmLight = new THREE.PointLight("#f0a256", 17, 18, 1.7);
+    warmLight.position.set(-5, 3, -3);
+    scene.add(warmLight);
+
+    const materials = {
+      floor: new THREE.MeshStandardMaterial({ color: "#e5e3d8", roughness: .88, metalness: .04 }),
+      wall: new THREE.MeshStandardMaterial({ color: "#f0eee3", roughness: .83, metalness: .03 }),
+      warmWall: new THREE.MeshStandardMaterial({ color: "#e2d6c6", roughness: .78, metalness: .04 }),
+      dark: new THREE.MeshStandardMaterial({ color: "#18211d", roughness: .52, metalness: .38 }),
+      darkMetal: new THREE.MeshStandardMaterial({ color: "#26312a", roughness: .28, metalness: .82 }),
+      green: new THREE.MeshStandardMaterial({ color: "#10b981", roughness: .48, metalness: .16, emissive: "#075b37", emissiveIntensity: .46 }),
+      greenSoft: new THREE.MeshStandardMaterial({ color: "#9bdab3", roughness: .52, metalness: .06 }),
+      amber: new THREE.MeshStandardMaterial({ color: "#df9552", roughness: .61, metalness: .1 }),
+      glass: new THREE.MeshStandardMaterial({ color: "#94d5bf", roughness: .22, metalness: .42, transparent: true, opacity: .48 }),
+      screenFrame: new THREE.MeshStandardMaterial({ color: "#111b17", roughness: .3, metalness: .7 }),
+      box: new THREE.MeshStandardMaterial({ color: "#d3c4ad", roughness: .92, metalness: 0 }),
+      plant: new THREE.MeshStandardMaterial({ color: "#477b52", roughness: .86, metalness: 0 })
+    };
+
+    const diorama = new THREE.Group();
+    diorama.name = "tacnalaptop-miniature-store";
+    scene.add(diorama);
+    const lookTarget = new THREE.Vector3();
+    const goalPosition = new THREE.Vector3(0, 9, 15);
+    const goalLook = new THREE.Vector3(0, 0, 0);
+    const baseCameraPosition = new THREE.Vector3();
+    const baseCameraLook = new THREE.Vector3();
+    const mouseOffset = new THREE.Vector2();
+    const rotationState = { target: 0, current: 0, dragging: false, pointerId: -1, lastX: 0 };
+
+    function box(parent, width, height, depth, material, x, y, z) {
+      const geometry = new THREE.BoxGeometry(width, height, depth, 1, 1, 1);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function cylinder(parent, radiusTop, radiusBottom, height, material, x, y, z, radialSegments = 12) {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, radialSegments), material);
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function addLabel(text, x, y, z, color = "#14221a", accent = "#10b981") {
+      const labelCanvas = document.createElement("canvas");
+      labelCanvas.width = 512;
+      labelCanvas.height = 128;
+      const context = labelCanvas.getContext("2d");
+      if (!context) return;
+      context.fillStyle = "rgba(246,245,235,.96)";
+      context.roundRect(2, 2, 508, 124, 22);
+      context.fill();
+      context.fillStyle = accent;
+      context.fillRect(25, 29, 6, 70);
+      context.fillStyle = color;
+      context.font = "700 34px Arial";
+      context.textBaseline = "middle";
+      context.fillText(text, 52, 65, 430);
+      const texture = new THREE.CanvasTexture(labelCanvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(3.5, .88), material);
+      label.position.set(x, y, z);
+      diorama.add(label);
+      return label;
+    }
+
+    function addLaptop(parent, x, y, z, scale = 1, tint = materials.darkMetal) {
+      const laptop = new THREE.Group();
+      laptop.position.set(x, y, z);
+      laptop.scale.setScalar(scale);
+      parent.add(laptop);
+      const deck = box(laptop, 1.15, .08, .74, tint, 0, .2, 0);
+      const lid = box(laptop, 1.11, .71, .065, tint, 0, .62, -.31);
+      lid.rotation.x = -.12;
+      const screen = box(laptop, 1.015, .62, .012, materials.green, 0, .62, -.272);
+      screen.rotation.x = -.12;
+      box(laptop, .77, .014, .34, materials.dark, 0, .251, -.09);
+      box(laptop, .2, .012, .11, materials.greenSoft, 0, .251, .2);
+      return laptop;
+    }
+
+    function makePlanter(parent, x, z, scale = 1) {
+      const pot = cylinder(parent, .25 * scale, .31 * scale, .36 * scale, materials.warmWall, x, .18 * scale, z, 9);
+      for (let leaf = 0; leaf < 5; leaf += 1) {
+        const angle = leaf * Math.PI * .4;
+        const stem = new THREE.Mesh(new THREE.ConeGeometry(.095 * scale, .82 * scale, 6), materials.plant);
+        stem.position.set(x + Math.cos(angle) * .17 * scale, .66 * scale, z + Math.sin(angle) * .17 * scale);
+        stem.rotation.z = Math.cos(angle) * .34;
+        stem.rotation.x = Math.sin(angle) * .3;
+        parent.add(stem);
+      }
+      return pot;
+    }
+
+    function buildStore() {
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(15.8, .3, 10.4), materials.darkMetal);
+      platform.position.set(0, -.2, 0);
+      diorama.add(platform);
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(15.35, .11, 9.95), materials.floor);
+      floor.position.set(0, 0, 0);
+      diorama.add(floor);
+
+      box(diorama, 15.1, 2.8, .18, materials.wall, 0, 1.35, -4.95);
+      box(diorama, .18, 2.8, 9.7, materials.wall, -7.52, 1.35, -.15);
+      box(diorama, 7.1, .12, .08, materials.green, 3.75, 2.46, -4.82);
+      box(diorama, 6.4, .11, .07, materials.amber, -3.2, 2.42, -4.82);
+      box(diorama, 6.9, .18, .18, materials.dark, 3.55, 2.78, -4.9);
+      box(diorama, 6.3, .18, .18, materials.dark, -3.25, 2.78, -4.9);
+
+      addLabel("TACNALAPTOP · CATÁLOGO", 3.55, 3.12, -4.77, "#17231c", "#10b981");
+      addLabel("ALMACÉN · INVENTARIO", -3.3, 3.1, -4.77, "#17231c", "#e79a56");
+
+      for (let row = 0; row < 2; row += 1) {
+        const z = -2.35 + row * 1.4;
+        box(diorama, 4.3, .12, .82, materials.warmWall, 3.35, .64 + row * .85, z);
+        box(diorama, .09, 1.95, .09, materials.darkMetal, 1.35, .99, z);
+        box(diorama, .09, 1.95, .09, materials.darkMetal, 5.35, .99, z);
+        for (let item = 0; item < 3; item += 1) {
+          addLaptop(diorama, 2.0 + item * 1.35, .72 + row * .85, z - .05, .6 + (item % 2) * .06);
+        }
+        box(diorama, 4.2, .045, .08, materials.green, 3.35, .73 + row * .85, z + .43);
+      }
+
+      for (let row = 0; row < 3; row += 1) {
+        const z = -3.05 + row * 1.08;
+        box(diorama, 3.35, .1, .72, materials.dark, -3.52, .48 + row * .62, z);
+        box(diorama, .11, 2.25, .1, materials.darkMetal, -5.08, 1.08, z);
+        box(diorama, .11, 2.25, .1, materials.darkMetal, -1.96, 1.08, z);
+        for (let item = 0; item < 3; item += 1) {
+          const crate = box(diorama, .77, .44, .54, item % 2 ? materials.box : materials.warmWall, -4.47 + item * .96, .76 + row * .62, z);
+          crate.rotation.y = (item - 1) * .025;
+          box(diorama, .34, .05, .04, materials.amber, -4.47 + item * .96, .79 + row * .62, z + .29);
+        }
+      }
+
+      box(diorama, 4.0, .88, 1.2, materials.warmWall, .15, .5, 2.45);
+      box(diorama, 4.1, .12, 1.32, materials.darkMetal, .15, 1.0, 2.45);
+      box(diorama, 3.82, .045, .06, materials.green, .15, 1.08, 1.82);
+      box(diorama, .92, .08, .62, materials.dark, -.76, 1.12, 2.42);
+      box(diorama, .73, .48, .055, materials.screenFrame, -.76, 1.42, 2.12);
+      box(diorama, .64, .37, .018, materials.green, -.76, 1.42, 2.08);
+      box(diorama, .53, .028, .46, materials.darkMetal, .85, 1.11, 2.42);
+      box(diorama, .2, .24, .2, materials.amber, 1.03, 1.24, 2.42);
+
+      const routePoints = [
+        new THREE.Vector3(-6.4, .075, 2.5), new THREE.Vector3(-4.4, .075, 2.5),
+        new THREE.Vector3(-2.2, .075, 2.5), new THREE.Vector3(-.2, .075, 2.5),
+        new THREE.Vector3(.2, .075, 1.8), new THREE.Vector3(.2, .075, .1),
+        new THREE.Vector3(2.3, .075, .1), new THREE.Vector3(4.3, .075, .1)
+      ];
+      const routeCurve = new THREE.CatmullRomCurve3(routePoints);
+      const route = new THREE.Mesh(new THREE.TubeGeometry(routeCurve, 84, .035, 5, false), materials.amber);
+      diorama.add(route);
+
+      for (const [x, z] of [[-6.1, -3.6], [-6.25, 3.8], [6.5, -3.5], [6.4, 3.7]]) {
+        makePlanter(diorama, x, z, .72);
+      }
+      box(diorama, .22, 1.9, .16, materials.dark, 7.1, .95, 4.3);
+      box(diorama, .12, .84, .04, materials.green, 7.1, 1.2, 4.19);
+      return diorama;
+    }
+    buildStore();
+
+    function mergeStaticMeshes(root) {
+      root.updateMatrixWorld(true);
+      const groups = new Map();
+      const originals = [];
+      root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh) || object === root) return;
+        const material = object.material;
+        if (Array.isArray(material) || material.map || material.transparent) return;
+        let group = groups.get(material);
+        if (!group) {
+          group = [];
+          groups.set(material, group);
+        }
+        const geometry = object.geometry.clone();
+        geometry.applyMatrix4(object.matrixWorld);
+        group.push(geometry);
+        originals.push(object);
+      });
+      for (const [material, geometries] of groups) {
+        const merged = mergeGeometries(geometries, false);
+        for (const geometry of geometries) geometry.dispose();
+        if (!merged) throw new Error(`Could not merge static geometry for material ${material.name || "unnamed"}.`);
+        root.add(new THREE.Mesh(merged, material));
+      }
+      for (const object of originals) object.parent.remove(object);
+      for (const object of originals) object.geometry.dispose();
+    }
+    mergeStaticMeshes(diorama);
+
+    /* === GLSL LIGHTING / FLOOR / BOKEH === */
+    const floorVertex = `
+      varying vec3 vWorld;
+      varying float vDepth;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorld = worldPosition.xyz;
+        vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+        vDepth = -viewPosition.z;
+        gl_Position = projectionMatrix * viewPosition;
+      }
+    `;
+    const floorFragment = `
+      uniform float uTime;
+      varying vec3 vWorld;
+      varying float vDepth;
+      void main() {
+        vec2 g = abs(fract(vWorld.xz * 0.55 - 0.5) - 0.5) / fwidth(vWorld.xz * 0.55);
+        float grid = 1.0 - min(min(g.x, g.y), 1.0);
+        float glow = exp(-length(vec2(vWorld.x * 0.23, vWorld.z + 1.0)) * 0.2);
+        float pulse = 0.84 + 0.16 * sin(uTime * 0.35 + vWorld.x * 0.18);
+        float fade = exp(-max(vDepth, 0.0) * 0.11);
+        vec3 base = vec3(0.018, 0.029, 0.026);
+        vec3 tint = vec3(0.015, 0.19, 0.11) * glow * pulse;
+        vec3 color = base + tint + vec3(0.02, 0.18, 0.11) * grid * fade * 0.19;
+        float alpha = clamp((0.42 + glow * 0.2) * fade, 0.0, 0.74);
+        gl_FragColor = vec4(color, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `;
+    const floorUniforms = { uTime: { value: 0 } };
+    const shaderFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.ShaderMaterial({
+        uniforms: floorUniforms,
+        vertexShader: floorVertex,
+        fragmentShader: floorFragment,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    shaderFloor.rotation.x = -Math.PI / 2;
+    shaderFloor.position.set(0, -.49, -3);
+    scene.add(shaderFloor);
+
+    const particlesCount = mobile ? 90 : 160;
+    const particlePositions = new Float32Array(particlesCount * 3);
+    const particleSize = new Float32Array(particlesCount);
+    const particlePhase = new Float32Array(particlesCount);
+    for (let index = 0; index < particlesCount; index += 1) {
+      particlePositions[index * 3] = (Math.random() - .5) * 24;
+      particlePositions[index * 3 + 1] = Math.random() * 9;
+      particlePositions[index * 3 + 2] = -2 - Math.random() * 17;
+      particleSize[index] = 1.2 + Math.random() * 2.7;
+      particlePhase[index] = Math.random() * Math.PI * 2;
+    }
+    const particleGeometry = new THREE.BufferGeometry();
+    particleGeometry.setAttribute("position", new THREE.BufferAttribute(particlePositions, 3));
+    particleGeometry.setAttribute("aSize", new THREE.BufferAttribute(particleSize, 1));
+    particleGeometry.setAttribute("aPhase", new THREE.BufferAttribute(particlePhase, 1));
+    const particleMaterial = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color("#b5f7cc") } },
+      vertexShader: `
+        attribute float aSize; attribute float aPhase;
+        uniform float uTime; varying float vAlpha;
+        void main() {
+          vec3 p = position;
+          p.y += sin(uTime * .32 + aPhase) * .13;
+          p.x += cos(uTime * .19 + aPhase) * .1;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = aSize * (260.0 / max(1.0, -mv.z));
+          vAlpha = .18 + .3 * (.5 + .5 * sin(uTime * .4 + aPhase));
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor; varying float vAlpha;
+        void main() {
+          float d = length(gl_PointCoord - .5);
+          float glow = exp(-d*d*27.0);
+          gl_FragColor = vec4(uColor, glow * vAlpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    scene.add(new THREE.Points(particleGeometry, particleMaterial));
+
+    const acts = [
+      { id: "store-overview", range: [0, .18], position: new THREE.Vector3(0, 9, 15), lookAt: new THREE.Vector3(0, 0, 0) },
+      { id: "product-catalog", range: [.18, .38], position: new THREE.Vector3(4.5, 5, 5.5), lookAt: new THREE.Vector3(3.3, 1, -1.7) },
+      { id: "inventory-floor", range: [.38, .58], position: new THREE.Vector3(-5.5, 5, 3.5), lookAt: new THREE.Vector3(-3.5, 1.2, -2.5) },
+      { id: "checkout-flow", range: [.58, .78], position: new THREE.Vector3(0, 3.3, 4.5), lookAt: new THREE.Vector3(0, 0, 3) },
+      { id: "admin-overview", range: [.78, 1], position: new THREE.Vector3(0, 8, 13), lookAt: new THREE.Vector3(0, 0, 0) }
+    ];
+
+    /* === SCROLL CAMERA RIG === */
+    const chapters = [...document.querySelectorAll(".chapter[data-act]")];
+    const chapterButtons = [...document.querySelectorAll(".chapter-button")];
+    function updateActRanges() {
+      const timelineLength = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const chapterStarts = chapters.map((chapter) => Math.min(1, Math.max(0, (chapter.getBoundingClientRect().top + window.scrollY) / timelineLength)));
+      acts.forEach((act, index) => {
+        act.range = [chapterStarts[index] ?? 0, chapterStarts[index + 1] ?? 1];
+      });
+    }
+    updateActRanges();
+    const progressBar = document.querySelector("#nav-progress");
+    const clamp01 = (value) => Math.min(1, Math.max(0, value));
+    const smooth01 = (value) => { const t = clamp01(value); return t * t * (3 - 2 * t); };
+    let scrollProgress = 0;
+    let elapsed = 0;
+    let previousFrame = 0;
+    let frameId = 0;
+    let isDisposed = false;
+    let renderedFrameCount = 0;
+    let metricsStartedAt = 0;
+    const mouse = new THREE.Vector2();
+
+    function updateScrollProgress() {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      scrollProgress = clamp01(window.scrollY / maxScroll);
+      progressBar.style.width = `${scrollProgress * 100}%`;
+    }
+    updateScrollProgress();
+
+    function updateCamera(dt) {
+      let actIndex = acts.length - 1;
+      let localProgress = 1;
+      for (let index = 0; index < acts.length; index += 1) {
+        const act = acts[index];
+        if (scrollProgress <= act.range[1] || index === acts.length - 1) {
+          actIndex = index;
+          localProgress = smooth01((scrollProgress - act.range[0]) / (act.range[1] - act.range[0]));
+          break;
+        }
+      }
+      const current = acts[actIndex];
+      const next = acts[Math.min(actIndex + 1, acts.length - 1)];
+      const blend = actIndex === acts.length - 1 ? 0 : localProgress;
+      baseCameraPosition.lerpVectors(current.position, next.position, blend);
+      baseCameraLook.lerpVectors(current.lookAt, next.lookAt, blend);
+      const damp = 1 - Math.exp(-7.5 * dt);
+      rotationState.current += (rotationState.target - rotationState.current) * damp;
+      goalPosition.copy(baseCameraPosition);
+      goalLook.copy(baseCameraLook);
+      if (mobile) {
+        goalPosition.x *= .72;
+        goalPosition.y *= 1.16;
+        goalPosition.z *= 1.72;
+      }
+      goalPosition.x += mouse.x * .25;
+      goalPosition.y += mouse.y * .12;
+      camera.position.lerp(goalPosition, damp);
+      lookTarget.lerp(goalLook, damp);
+      camera.lookAt(lookTarget);
+      diorama.rotation.y += (rotationState.current - diorama.rotation.y) * Math.min(1, damp * 1.15);
+    }
+
+    const targetFrameInterval = 1000 / 60;
+    let nextFrameAt = 0;
+    function render(time) {
+      if (isDisposed) return;
+      frameId = requestAnimationFrame(render);
+      if (document.hidden) return;
+      if (nextFrameAt !== 0 && time < nextFrameAt - .1) return;
+      if (nextFrameAt === 0 || time - nextFrameAt > targetFrameInterval * 4) nextFrameAt = time;
+      nextFrameAt += targetFrameInterval;
+      while (nextFrameAt <= time) nextFrameAt += targetFrameInterval;
+      const dt = previousFrame === 0 ? 0 : Math.min((time - previousFrame) / 1000, .05);
+      previousFrame = time;
+      elapsed += dt;
+      floorUniforms.uTime.value = elapsed;
+      particleMaterial.uniforms.uTime.value = elapsed;
+      mintLight.intensity = 21 + Math.sin(elapsed * .7) * 3;
+      updateCamera(dt);
+      renderer.render(scene, camera);
+      renderedFrameCount += 1;
+      if (metricsStartedAt === 0) metricsStartedAt = time;
+      if (time - metricsStartedAt >= 1000) {
+        document.documentElement.dataset.renderFps = String(Math.round(renderedFrameCount * 1000 / (time - metricsStartedAt)));
+        document.documentElement.dataset.renderCalls = String(renderer.info.render.calls);
+        renderedFrameCount = 0;
+        metricsStartedAt = time;
+      }
+    }
+    frameId = requestAnimationFrame(render);
+
+    function resize() {
+      const width = window.innerWidth;
+      const height = Math.max(window.innerHeight, 1);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.fov = width < 600 ? 54 : 38;
+      camera.updateProjectionMatrix();
+      updateActRanges();
+    }
+    resize();
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(document.documentElement);
+    const handleResize = () => resize();
+    window.addEventListener("resize", handleResize, { passive: true });
+
+    const handleScroll = () => updateScrollProgress();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+
+    function onPointerMove(event) {
+      if (!rotationState.dragging || rotationState.pointerId !== event.pointerId) {
+        mouse.x = (event.clientX / window.innerWidth - .5) * 2;
+        mouse.y = -((event.clientY / window.innerHeight - .5) * 2);
+      }
+      if (!rotationState.dragging || rotationState.pointerId !== event.pointerId) return;
+      const dx = event.clientX - rotationState.lastX;
+      rotationState.target += dx * .006;
+      rotationState.lastX = event.clientX;
+    }
+    function onPointerDown(event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      rotationState.dragging = true;
+      rotationState.pointerId = event.pointerId;
+      rotationState.lastX = event.clientX;
+    }
+    function onPointerUp(event) {
+      if (event.pointerId !== rotationState.pointerId) return;
+      rotationState.dragging = false;
+      rotationState.pointerId = -1;
+    }
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true });
+    window.addEventListener("pointercancel", onPointerUp, { passive: true });
+
+    /* === TEXT MOTION: SPLIT / SCRAMBLE / VARIABLE WEIGHT === */
+    const splitHeadings = [...document.querySelectorAll("[data-split]")];
+    for (const heading of splitHeadings) {
+      const textNodes = [...heading.childNodes];
+      for (const node of textNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+        const fragment = document.createDocumentFragment();
+        let charIndex = 0;
+        for (const character of node.textContent) {
+          if (character === " " || character === "\n") {
+            fragment.append(document.createTextNode(character));
+            continue;
+          }
+          const span = document.createElement("span");
+          span.className = "split-char";
+          span.style.setProperty("--i", String(charIndex++));
+          span.textContent = character;
+          fragment.append(span);
+        }
+        heading.replaceChild(fragment, node);
+      }
+    }
+
+    const scrambleChars = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
+    const scrambleTimers = new WeakMap();
+    function scramble(element) {
+      const finalText = element.dataset.scramble;
+      if (!finalText) return;
+      const previous = scrambleTimers.get(element);
+      if (previous) cancelAnimationFrame(previous);
+      let frame = 0;
+      const started = performance.now();
+      const total = 760;
+      const reveal = Math.floor(total / Math.max(1, finalText.length));
+      const tick = (now) => {
+        const progress = Math.min((now - started) / total, 1);
+        let output = "";
+        for (let index = 0; index < finalText.length; index += 1) {
+          const character = finalText[index];
+          if (character === " " || index < progress * finalText.length) output += character;
+          else output += scrambleChars[Math.floor(Math.random() * scrambleChars.length)];
+        }
+        element.textContent = progress === 1 ? finalText : output;
+        if (progress < 1) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+      scrambleTimers.set(element, frame);
+    }
+
+    const revealObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("is-visible");
+        const scrambleTarget = entry.target.querySelector("[data-scramble]");
+        if (scrambleTarget) scramble(scrambleTarget);
+      }
+    }, { threshold: .22 });
+    for (const element of document.querySelectorAll(".reveal, .chapter-copy")) revealObserver.observe(element);
+
+    const chapterObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const index = Number(entry.target.dataset.act);
+        entry.target.classList.add("is-active");
+        for (const chapter of chapters) if (chapter !== entry.target) chapter.classList.remove("is-active");
+        chapterButtons.forEach((button, buttonIndex) => {
+          if (buttonIndex === index) button.setAttribute("aria-current", "step");
+          else button.removeAttribute("aria-current");
+        });
+      }
+    }, { threshold: .55 });
+    chapters.forEach((chapter) => chapterObserver.observe(chapter));
+
+    function jumpTo(index) {
+      const chapter = chapters[index];
+      if (chapter) chapter.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    }
+    function onChapterClick(event) {
+      const index = Number(event.currentTarget.dataset.jump);
+      jumpTo(index);
+    }
+    chapterButtons.forEach((button) => button.addEventListener("click", onChapterClick));
+
+    /* === DISPOSAL === */
+    function dispose() {
+      if (isDisposed) return;
+      isDisposed = true;
+      cancelAnimationFrame(frameId);
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      chapterButtons.forEach((button) => button.removeEventListener("click", onChapterClick));
+      resizeObserver.disconnect();
+      revealObserver.disconnect();
+      chapterObserver.disconnect();
+      scene.traverse((object) => {
+        if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
+        object.geometry.dispose();
+        const list = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of list) {
+          if (material.map) material.map.dispose();
+          material.dispose();
+        }
+      });
+      renderer.dispose();
+    }
+    window.addEventListener("pagehide", dispose, { once: true });
+  </script>
+</body>
+</html>

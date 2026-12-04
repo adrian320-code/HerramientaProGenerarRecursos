@@ -1,0 +1,1271 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06090e">
+  <meta name="description" content="TacnaLaptop: e-commerce y gestión administrativa para tiendas de hardware.">
+  <title>TacnaLaptop — Comercio de hardware, en tiempo real</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #edf5f4;
+      --muted: #91a3a5;
+      --line: rgba(159, 190, 194, .15);
+      --panel: rgba(11, 19, 24, .76);
+      --green: #10b981;
+      --cyan: #06b6d4;
+      --page: #06090e;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--page);
+      color: var(--ink);
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      scroll-behavior: smooth;
+    }
+
+    * { box-sizing: border-box; }
+    body { min-width: 320px; margin: 0; overflow-x: hidden; background: var(--page); }
+    body::selection { color: #02120c; background: var(--green); }
+    a { color: inherit; }
+    button { color: inherit; font: inherit; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+
+    .world-canvas {
+      position: fixed;
+      z-index: 0;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .ambient-type {
+      position: fixed;
+      z-index: 1;
+      top: 29%;
+      left: 50%;
+      width: max-content;
+      max-width: 100vw;
+      color: rgba(190, 220, 218, .035);
+      font-size: clamp(5rem, 19vw, 19rem);
+      font-weight: 900;
+      letter-spacing: -.105em;
+      line-height: .8;
+      white-space: nowrap;
+      pointer-events: none;
+      transform: translate3d(calc(-50% + var(--parallax-x, 0px)), var(--parallax-y, 0px), 0);
+      transition: transform .18s ease-out;
+      user-select: none;
+    }
+
+    .page { position: relative; z-index: 2; }
+    .wrap { width: min(1320px, calc(100% - 64px)); margin-inline: auto; }
+    .topbar {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      min-height: 82px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+    .brand-mark {
+      display: grid;
+      width: 34px;
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid rgba(16, 185, 129, .65);
+      border-radius: 10px;
+      color: var(--green);
+      font-size: .73rem;
+      font-weight: 900;
+      letter-spacing: -.06em;
+      box-shadow: inset 0 0 18px rgba(16, 185, 129, .1), 0 0 24px rgba(16, 185, 129, .08);
+    }
+    .brand-name { font-size: .83rem; font-weight: 800; letter-spacing: -.03em; }
+    .top-meta, .eyebrow, .micro, .section-index, .tag {
+      color: var(--muted);
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: .65rem;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .top-meta { margin-left: auto; }
+    .cta {
+      display: inline-flex;
+      min-height: 43px;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 0 17px;
+      border: 1px solid rgba(16, 185, 129, .56);
+      border-radius: 999px;
+      background: linear-gradient(110deg, rgba(16, 185, 129, .15), rgba(6, 182, 212, .1));
+      color: #e5fff5;
+      font-size: .71rem;
+      font-weight: 750;
+      text-decoration: none;
+      transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease;
+    }
+    .cta:hover { transform: translateY(-2px); border-color: var(--green); box-shadow: 0 0 28px rgba(16, 185, 129, .18); }
+    .cta span { color: var(--green); font-size: 1rem; }
+
+    .hero {
+      display: flex;
+      min-height: min(890px, calc(100svh - 82px));
+      flex-direction: column;
+      justify-content: center;
+      padding-block: 62px 38px;
+      isolation: isolate;
+    }
+    .hero-copy { position: relative; z-index: 3; text-align: center; pointer-events: none; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 22px; color: #75d9b2; }
+    .eyebrow::before { width: 25px; height: 1px; background: var(--green); content: ""; }
+    h1 {
+      max-width: 1000px;
+      margin: 0 auto;
+      font-size: clamp(3rem, 8.4vw, 8.2rem);
+      font-weight: 820;
+      letter-spacing: -.095em;
+      line-height: .88;
+    }
+    h1 .accent {
+      background: linear-gradient(105deg, #dffaf1 4%, #10b981 46%, #6bd7e8 88%);
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-subtitle {
+      max-width: 620px;
+      margin: 22px auto 0;
+      color: #a7b9ba;
+      font-size: clamp(.92rem, 1.45vw, 1.12rem);
+      line-height: 1.65;
+    }
+    .hero-stage {
+      position: relative;
+      width: min(1060px, 100%);
+      height: clamp(310px, 48vh, 500px);
+      margin: -4px auto -2px;
+      touch-action: none;
+      cursor: grab;
+    }
+    .hero-stage:active { cursor: grabbing; }
+    .stage-hint {
+      position: absolute;
+      z-index: 2;
+      bottom: 17px;
+      left: 50%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: rgba(185, 205, 206, .68);
+      font: 600 .61rem/1.5 "SFMono-Regular", Consolas, monospace;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      pointer-events: none;
+      transform: translateX(-50%);
+    }
+    .stage-hint i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 12px var(--green);
+    }
+    .hero-bottom {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+    }
+    .view-switch {
+      display: inline-flex;
+      gap: 5px;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(7, 13, 17, .7);
+      backdrop-filter: blur(14px);
+    }
+    .view-button {
+      min-height: 35px;
+      padding: 0 13px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #8fa2a4;
+      cursor: pointer;
+      font-size: .68rem;
+      font-weight: 700;
+      transition: background .28s ease, color .28s ease, box-shadow .28s ease;
+    }
+    .view-button[aria-pressed="true"] { background: rgba(16, 185, 129, .16); color: #cbffea; box-shadow: inset 0 0 0 1px rgba(16, 185, 129, .3); }
+    .qr-slot {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #8fa2a4;
+      font: 600 .59rem/1.55 "SFMono-Regular", Consolas, monospace;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .qr-box {
+      display: grid;
+      width: 52px;
+      height: 52px;
+      place-items: center;
+      border: 1px dashed rgba(16, 185, 129, .5);
+      border-radius: 9px;
+      background: rgba(16, 185, 129, .045);
+      color: var(--green);
+      font-size: .56rem;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    .hero-scroll {
+      position: absolute;
+      right: 0;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      color: #6f8587;
+      font: 600 .58rem/1.4 "SFMono-Regular", Consolas, monospace;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .hero-scroll::after { width: 32px; height: 1px; background: linear-gradient(90deg, var(--green), transparent); content: ""; }
+
+    .section { position: relative; padding-block: clamp(92px, 12vw, 158px); }
+    .section::before {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: min(1320px, calc(100% - 64px));
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--line) 18%, var(--line) 82%, transparent);
+      content: "";
+      transform: translateX(-50%);
+    }
+    .section-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 390px); align-items: end; gap: 35px; margin-bottom: 42px; }
+    .section-index { display: block; margin-bottom: 15px; color: var(--green); }
+    h2 { max-width: 760px; margin: 0; font-size: clamp(2.4rem, 5vw, 5rem); font-weight: 780; letter-spacing: -.078em; line-height: .94; }
+    .section-intro { margin: 0 0 5px; color: #91a3a5; font-size: .88rem; line-height: 1.8; }
+    .problem-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .metric-card {
+      --mx: 50%;
+      --my: 50%;
+      position: relative;
+      min-height: 280px;
+      overflow: hidden;
+      padding: clamp(24px, 3vw, 35px);
+      border: 1px solid rgba(159, 190, 194, .13);
+      border-radius: 18px;
+      background:
+        radial-gradient(290px circle at var(--mx) var(--my), rgba(16, 185, 129, .12), transparent 68%),
+        linear-gradient(145deg, rgba(15, 25, 30, .84), rgba(7, 12, 17, .72));
+      backdrop-filter: blur(14px);
+      transition: border-color .3s ease, transform .3s ease;
+    }
+    .metric-card::before {
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      background: radial-gradient(190px circle at var(--mx) var(--my), rgba(16, 185, 129, .75), transparent 78%);
+      content: "";
+      opacity: 0;
+      pointer-events: none;
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      transition: opacity .25s ease;
+    }
+    .metric-card:hover { transform: translateY(-5px); border-color: rgba(16, 185, 129, .3); }
+    .metric-card:hover::before { opacity: 1; }
+    .card-label { margin: 0; color: #88a09f; font: 700 .63rem/1.5 "SFMono-Regular", Consolas, monospace; letter-spacing: .13em; text-transform: uppercase; }
+    .metric { margin: 42px 0 17px; font-size: clamp(2.25rem, 4vw, 4rem); font-weight: 760; letter-spacing: -.08em; line-height: .9; }
+    .metric em { color: var(--green); font-style: normal; }
+    .metric-card p:last-child { max-width: 310px; margin: 0; color: #95a7a8; font-size: .81rem; line-height: 1.75; }
+    .before-after {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 21px;
+      color: #6e8586;
+      font: 600 .57rem/1.4 "SFMono-Regular", Consolas, monospace;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+    .before-after b { color: #cee8dc; font-weight: 700; }
+    .before-after span { color: var(--green); }
+
+    .architecture { padding-bottom: clamp(94px, 12vw, 156px); }
+    .bento {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      grid-template-rows: minmax(290px, auto) minmax(240px, auto);
+      gap: 14px;
+    }
+    .bento-card {
+      position: relative;
+      min-width: 0;
+      overflow: hidden;
+      padding: clamp(25px, 3.2vw, 38px);
+      border: 1px solid rgba(159, 190, 194, .14);
+      border-radius: 18px;
+      background:
+        radial-gradient(ellipse at 92% 10%, rgba(6, 182, 212, .09), transparent 38%),
+        linear-gradient(145deg, rgba(14, 24, 30, .88), rgba(7, 12, 17, .8));
+      backdrop-filter: blur(13px);
+      transition: transform .35s ease, border-color .35s ease;
+    }
+    .bento-card:hover { transform: translateY(-4px); border-color: rgba(6, 182, 212, .35); }
+    .bento-card.portal { grid-row: span 2; }
+    .bento-card.cms { background-image: radial-gradient(ellipse at 90% 15%, rgba(16, 185, 129, .12), transparent 42%), linear-gradient(145deg, rgba(14, 24, 30, .9), rgba(7, 12, 17, .82)); }
+    .bento-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .tag { padding: 8px 10px; border: 1px solid rgba(159, 190, 194, .18); border-radius: 99px; font-size: .55rem; }
+    .bento h3 { margin: 33px 0 12px; font-size: clamp(1.5rem, 2.5vw, 2.3rem); letter-spacing: -.06em; }
+    .bento p { max-width: 500px; margin: 0; color: #91a3a5; font-size: .8rem; line-height: 1.75; }
+    .feature-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 25px; }
+    .feature-list span { padding: 8px 10px; border: 1px solid rgba(159, 190, 194, .13); border-radius: 99px; color: #c2d0d0; font-size: .64rem; }
+    .catalog-mock {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 9px;
+      margin-top: 33px;
+      perspective: 700px;
+    }
+    .mock-product {
+      min-height: 125px;
+      padding: 12px;
+      border: 1px solid rgba(159, 190, 194, .12);
+      border-radius: 10px;
+      background: linear-gradient(150deg, rgba(27, 44, 49, .85), rgba(10, 17, 22, .8));
+      transition: transform .35s ease, border-color .35s ease;
+    }
+    .mock-product:nth-child(2) { transform: translateY(13px); }
+    .mock-product:nth-child(3) { transform: translateY(26px); }
+    .mock-product:hover { transform: translateY(-3px) rotateX(3deg); border-color: rgba(16, 185, 129, .38); }
+    .mock-device { width: 57px; height: 38px; margin-bottom: 16px; border: 1px solid rgba(16, 185, 129, .55); border-radius: 7px; background: radial-gradient(ellipse at 40% 40%, rgba(16, 185, 129, .18), transparent 64%), #0b1216; }
+    .mock-product small { display: block; color: #b7c8c8; font-size: .58rem; }
+    .mock-product i { display: block; width: 48%; height: 4px; margin-top: 8px; border-radius: 9px; background: rgba(16, 185, 129, .52); }
+    .dashboard-mock { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 24px; }
+    .dash-stat { padding: 12px; border: 1px solid rgba(159, 190, 194, .12); border-radius: 9px; background: rgba(5, 12, 16, .55); }
+    .dash-stat span { display: block; color: #718788; font: 600 .52rem/1.4 "SFMono-Regular", Consolas, monospace; text-transform: uppercase; }
+    .dash-stat b { display: block; margin-top: 9px; color: #d9e8e5; font-size: .92rem; }
+    .dash-stat b i { color: var(--green); font-size: .57rem; font-style: normal; }
+    .dash-chart { display: flex; height: 49px; align-items: end; gap: 5px; margin-top: 13px; padding: 0 4px; }
+    .dash-chart i { flex: 1; min-height: 9px; border-radius: 3px 3px 0 0; background: linear-gradient(0deg, rgba(16, 185, 129, .22), rgba(16, 185, 129, .86)); }
+    .security-row { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 21px; }
+    .security-pill { display: inline-flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid rgba(159, 190, 194, .15); border-radius: 99px; color: #b8c9c8; font-size: .65rem; }
+    .security-pill::before { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(16, 185, 129, .7); content: ""; }
+    .architecture-note { display: flex; align-items: center; gap: 12px; margin-top: 25px; color: #74898a; font: 600 .6rem/1.6 "SFMono-Regular", Consolas, monospace; letter-spacing: .06em; }
+    .architecture-note::before { width: 28px; height: 1px; background: var(--cyan); content: ""; }
+
+    .footer {
+      position: relative;
+      padding-block: 38px 28px;
+      border-top: 1px solid var(--line);
+      background: rgba(5, 9, 13, .58);
+    }
+    .footer-inner { display: flex; align-items: end; justify-content: space-between; gap: 24px; }
+    .footer p { max-width: 760px; margin: 0; color: #829394; font-size: .72rem; line-height: 1.8; }
+    .footer-brand { color: #d9e8e5; font-size: .75rem; font-weight: 800; letter-spacing: .04em; }
+    .footer-meta { color: #607273; font: 600 .57rem/1.6 "SFMono-Regular", Consolas, monospace; letter-spacing: .09em; text-align: right; text-transform: uppercase; }
+
+    .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.7,.2,1); }
+    .reveal.is-visible { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 760px) {
+      .wrap { width: min(100% - 36px, 600px); }
+      .topbar { min-height: 70px; gap: 11px; }
+      .top-meta { display: none; }
+      .cta { min-height: 39px; padding-inline: 12px; font-size: .64rem; }
+      .hero { min-height: min(840px, calc(100svh - 70px)); padding-top: 52px; }
+      .hero-stage { height: min(47vh, 390px); min-height: 280px; }
+      .hero-bottom { align-items: start; }
+      .view-switch { max-width: calc(100% - 100px); flex-direction: column; border-radius: 14px; }
+      .view-button { min-height: 32px; text-align: left; }
+      .qr-slot { gap: 8px; font-size: .52rem; }
+      .qr-box { width: 44px; height: 44px; }
+      .hero-scroll { display: none; }
+      .section { padding-block: 84px; }
+      .section::before { width: calc(100% - 36px); }
+      .section-head { grid-template-columns: 1fr; gap: 19px; margin-bottom: 28px; }
+      .problem-grid { grid-template-columns: 1fr; }
+      .metric-card { min-height: 232px; }
+      .metric { margin-top: 30px; }
+      .bento { grid-template-columns: 1fr; grid-template-rows: auto; }
+      .bento-card.portal { grid-row: auto; min-height: 420px; }
+      .bento-card.cms, .bento-card.security { min-height: 260px; }
+      .catalog-mock { gap: 6px; }
+      .mock-product { min-height: 112px; padding: 9px; }
+      .footer-inner { align-items: start; flex-direction: column; }
+      .footer-meta { text-align: left; }
+    }
+
+    @media (max-width: 430px) {
+      .brand-name { font-size: .72rem; }
+      .brand-mark { width: 30px; }
+      .cta { gap: 6px; }
+      .hero-subtitle { max-width: 340px; font-size: .84rem; }
+      .hero-stage { height: 300px; min-height: 250px; margin-top: 12px; }
+      .stage-hint { bottom: 5px; font-size: .5rem; }
+      .hero-bottom { gap: 12px; }
+      .qr-slot { max-width: 115px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+      .reveal { opacity: 1; transform: none; }
+    }
+
+    @media print {
+      :root { color-scheme: light; --ink: #111; --muted: #454d4e; --page: #fff; }
+      body { background: #fff; color: #111; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .world-canvas, .ambient-type, .hero-scroll, .stage-hint { display: none !important; }
+      .page, .section, .footer { background: #fff !important; }
+      .topbar { border-color: #ccc; }
+      .hero { min-height: 0; padding-block: 45px; }
+      .hero-stage { height: 330px; }
+      .section { padding-block: 48px; break-inside: avoid; }
+      .metric-card, .bento-card { color: #111; background: #f5f8f7 !important; backdrop-filter: none; }
+      .metric-card p:last-child, .bento p, .footer p { color: #374344; }
+      .cta { color: #111; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.176.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas class="world-canvas" id="world-canvas" aria-hidden="true"></canvas>
+  <div class="ambient-type" aria-hidden="true">TACNALAPTOP</div>
+
+  <div class="page">
+    <header class="topbar wrap">
+      <a class="brand" href="#" aria-label="TacnaLaptop, inicio">
+        <span class="brand-mark">TL</span>
+        <span class="brand-name">TacnaLaptop</span>
+      </a>
+      <span class="top-meta">APSTI · IESP Vigil 2026</span>
+      <a class="cta" href="https://apstivigil.edu.pe/2026/disenoweb/nocturno/202648/tienda/public/" target="_blank" rel="noreferrer">
+        Ver Sistema en Vivo <span aria-hidden="true">↗</span>
+      </a>
+    </header>
+
+    <main>
+      <section class="hero wrap" id="inicio" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">Comercio conectado · Tacna, Perú</p>
+          <h1 id="hero-title">Hardware en<br><span class="accent">tiempo real.</span></h1>
+          <p class="hero-subtitle">E-Commerce y control de inventario en tiempo real para tiendas de hardware.</p>
+        </div>
+
+        <div class="hero-stage" id="hero-stage" aria-label="Visor 3D interactivo de la plataforma TacnaLaptop">
+          <!-- SLOT_IMAGEN_WEB_PRINCIPAL: reemplaza las texturas CanvasTexture por una captura 16:9. -->
+          <span class="stage-hint"><i></i>Arrastra para inspeccionar · mueve el cursor para iluminar</span>
+        </div>
+
+        <div class="hero-bottom">
+          <div class="view-switch" role="group" aria-label="Cambiar captura de pantalla">
+            <button class="view-button" type="button" data-view="store" aria-pressed="true">Vista 1 · Tienda B2C</button>
+            <button class="view-button" type="button" data-view="admin" aria-pressed="false">Vista 2 · Panel Admin CMS</button>
+          </div>
+          <div class="qr-slot">
+            <span class="qr-box"><!-- SLOT_QR -->QR SLOT</span>
+            <span>Escanea para<br>ver la tienda</span>
+          </div>
+          <span class="hero-scroll">Desliza para descubrir</span>
+        </div>
+      </section>
+
+      <section class="section wrap" id="resultados" aria-labelledby="results-title">
+        <div class="section-head reveal">
+          <div>
+            <span class="section-index">01 / Operación sin fricción</span>
+            <h2 id="results-title">Menos espera.<br>Más control.</h2>
+          </div>
+          <p class="section-intro">De procesos dependientes y datos dispersos a una operación clara, validada y lista para crecer.</p>
+        </div>
+
+        <div class="problem-grid">
+          <article class="metric-card reveal">
+            <p class="card-label">01 · Actualización autónoma</p>
+            <h3 class="metric">24–72 h <em>→</em><br><em>&lt; 1 min</em></h3>
+            <p>Precios y existencias se actualizan desde el CMS. Sin esperar a terceros para mantener el catálogo al día.</p>
+            <div class="before-after"><b>Antes: dependencia</b><span>→</span><b>Ahora: autonomía</b></div>
+          </article>
+          <article class="metric-card reveal">
+            <p class="card-label">02 · Inventario consistente</p>
+            <h3 class="metric"><em>0 %</em><br>sobreventa</h3>
+            <p>Validación síncrona y bloqueo transaccional <strong>SELECT FOR UPDATE</strong> en carrito y checkout.</p>
+            <div class="before-after"><b>Stock verificado</b><span>·</span><b>Compra protegida</b></div>
+          </article>
+          <article class="metric-card reveal">
+            <p class="card-label">03 · Decisiones rápidas</p>
+            <h3 class="metric">Reportes<br><em>&lt; 3 s</em></h3>
+            <p>Consolidado financiero automático de ventas confirmadas, preparado para revisar y exportar.</p>
+            <div class="before-after"><b>Ventas confirmadas</b><span>→</span><b>Reporte listo</b></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section architecture wrap" id="arquitectura" aria-labelledby="architecture-title">
+        <div class="section-head reveal">
+          <div>
+            <span class="section-index">02 / Plataforma integral</span>
+            <h2 id="architecture-title">Una tienda.<br>Dos mundos conectados.</h2>
+          </div>
+          <p class="section-intro">Una experiencia simple para comprar y herramientas completas para administrar el negocio detrás de cada pedido.</p>
+        </div>
+
+        <div class="bento">
+          <article class="bento-card portal reveal">
+            <div class="bento-head"><span class="tag">Portal público · B2C</span><span class="micro">01 / 03</span></div>
+            <h3>Descubre. Compara.<br>Elige tu próximo equipo.</h3>
+            <p>Catálogo de laptops y hardware con filtros que ayudan a encontrar el producto ideal sin perderse entre opciones.</p>
+            <div class="feature-list">
+              <span>Marca y modelo</span><span>Categoría</span><span>Rango de precio</span><span>Libro de Reclamaciones</span>
+            </div>
+            <div class="catalog-mock" aria-label="Vista ilustrativa del catálogo">
+              <!-- SLOT_IMAGEN_TIENDA -->
+              <div class="mock-product"><div class="mock-device"></div><small>Laptop rendimiento</small><i></i></div>
+              <div class="mock-product"><div class="mock-device"></div><small>Workstation móvil</small><i></i></div>
+              <div class="mock-product"><div class="mock-device"></div><small>Hardware &amp; upgrades</small><i></i></div>
+            </div>
+          </article>
+
+          <article class="bento-card cms reveal">
+            <div class="bento-head"><span class="tag">Gestión privada · CMS</span><span class="micro">02 / 03</span></div>
+            <h3>Todo bajo control.</h3>
+            <p>CRUD completo, banners y seguimiento de estados logísticos en un panel central.</p>
+            <div class="dashboard-mock" aria-label="Vista ilustrativa del panel administrativo">
+              <!-- SLOT_IMAGEN_ADMIN -->
+              <div class="dash-stat"><span>Ventas hoy</span><b>S/ 8.4k <i>+12%</i></b></div>
+              <div class="dash-stat"><span>Pedidos</span><b>24 <i>activos</i></b></div>
+              <div class="dash-stat"><span>Stock</span><b>98.6% <i>ok</i></b></div>
+            </div>
+            <div class="dash-chart" aria-hidden="true">
+              <i style="height:35%"></i><i style="height:55%"></i><i style="height:43%"></i><i style="height:76%"></i><i style="height:60%"></i><i style="height:91%"></i><i style="height:70%"></i><i style="height:100%"></i><i style="height:82%"></i><i style="height:94%"></i>
+            </div>
+          </article>
+
+          <article class="bento-card security reveal">
+            <div class="bento-head"><span class="tag">Base técnica · Seguridad</span><span class="micro">03 / 03</span></div>
+            <h3>Acceso con propósito.</h3>
+            <p>CodeIgniter 4 + Shield. Roles separados para mantener las tareas administrativas protegidas.</p>
+            <div class="security-row">
+              <span class="security-pill">Autenticación</span>
+              <span class="security-pill">Roles separados</span>
+              <span class="security-pill">Flujos protegidos</span>
+            </div>
+            <div class="architecture-note">Portal B2C <span aria-hidden="true">↔</span> CMS <span aria-hidden="true">↔</span> Inventario y ventas</div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner wrap">
+        <div>
+          <div class="footer-brand">TacnaLaptop <span style="color:var(--green)">/</span> APSTI</div>
+          <p>Desarrollado por Kenedy Quispeluza Monasterio · Programa de Estudios APSTI · IESP Francisco de Paula Gonzáles Vigil · Tacna, 2026</p>
+        </div>
+        <div class="footer-meta">E-Commerce + Gestión<br>Hardware · Tacna, Perú</div>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    /* === SHADERS === */
+    const floorVertex = `
+      varying vec3 vWorld;
+      varying float vDepth;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorld = worldPosition.xyz;
+        vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+        vDepth = -viewPosition.z;
+        gl_Position = projectionMatrix * viewPosition;
+      }
+    `;
+    const floorFragment = `
+      uniform float uTime;
+      uniform vec3 uFogColor;
+      varying vec3 vWorld;
+      varying float vDepth;
+      void main() {
+        vec2 gridUv = vWorld.xz;
+        vec2 grid = abs(fract(gridUv * 0.72 - 0.5) - 0.5) / fwidth(gridUv * 0.72);
+        float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+        float nearFade = exp(-max(vDepth, 0.0) * 0.105);
+        float horizon = smoothstep(-1.5, 1.0, vWorld.z);
+        float pool = exp(-length(vec2(vWorld.x * 0.42, vWorld.z + 1.5)) * 0.23);
+        float pulse = 0.82 + 0.18 * sin(uTime * 0.42 + vWorld.x * 0.28);
+        vec3 base = vec3(0.018, 0.031, 0.039);
+        vec3 glow = vec3(0.018, 0.22, 0.16) * pool * pulse;
+        vec3 color = base + glow + vec3(0.02, 0.17, 0.15) * line * nearFade * 0.28;
+        float fog = 1.0 - exp(-0.0007 * vDepth * vDepth);
+        color = mix(color, uFogColor, fog * 0.66);
+        float alpha = clamp((0.42 + horizon * 0.38 + pool * 0.16) * nearFade, 0.0, 0.88);
+        gl_FragColor = vec4(color, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `;
+    const barVertex = `
+      varying vec2 vUv;
+      varying float vDepth;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vDepth = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }
+    `;
+    const barFragment = `
+      uniform float uTime;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying float vDepth;
+      void main() {
+        float edge = pow(max(0.0, 1.0 - abs(vUv.x - 0.5) * 2.0), 2.8);
+        float vertical = smoothstep(0.0, 0.23, vUv.y) * (1.0 - smoothstep(0.66, 1.0, vUv.y));
+        float pulse = 0.77 + 0.23 * sin(uTime * 0.8 + vUv.y * 3.0);
+        float haze = exp(-vDepth * 0.075);
+        float glow = edge * vertical * pulse * haze;
+        gl_FragColor = vec4(uColor * (0.28 + glow * 2.0), glow * 0.76);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `;
+    const screenVertex = `
+      varying vec2 vUv;
+      varying vec3 vView;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `;
+    const screenFragment = `
+      uniform sampler2D uFrom;
+      uniform sampler2D uTo;
+      uniform vec2 uPointer;
+      uniform float uMix;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vView;
+      void main() {
+        float sweep = smoothstep(uMix - 0.16, uMix + 0.16, vUv.x * 0.78 + (1.0 - vUv.y) * 0.22);
+        vec3 fromColor = texture2D(uFrom, vUv).rgb;
+        vec3 toColor = texture2D(uTo, vUv).rgb;
+        vec3 base = mix(fromColor, toColor, sweep);
+        float d = distance(vUv, uPointer);
+        float cursorGlow = exp(-d * d * 17.0);
+        float streak = exp(-pow((vUv.x + vUv.y * 0.45 - (uPointer.x + uPointer.y * 0.45)), 2.0) * 85.0);
+        float edge = 1.0 - smoothstep(0.08, 0.3, min(min(vUv.x, 1.0-vUv.x), min(vUv.y, 1.0-vUv.y)));
+        float fresnel = pow(1.0 - max(dot(normalize(vView), vec3(0.0, 0.0, 1.0)), 0.0), 3.0);
+        vec3 sheen = vec3(0.18, 0.95, 0.69) * cursorGlow * 0.35
+                   + vec3(0.56, 0.93, 1.0) * streak * 0.2
+                   + vec3(0.04, 0.55, 0.40) * (edge * 0.14 + fresnel * 0.25);
+        float sweepFlash = exp(-pow((vUv.x * 0.78 + (1.0-vUv.y)*0.22) - uMix, 2.0) * 230.0) * (1.0 - step(1.0, uMix));
+        vec3 color = base + sheen + vec3(0.15, 0.9, 0.7) * sweepFlash * 0.26;
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `;
+    const particleVertex = `
+      attribute float aSize;
+      attribute float aPhase;
+      uniform float uTime;
+      varying float vAlpha;
+      void main() {
+        vec3 p = position;
+        p.y += sin(uTime * 0.34 + aPhase) * 0.17;
+        p.x += cos(uTime * 0.21 + aPhase) * 0.11;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * (260.0 / max(1.0, -mv.z));
+        vAlpha = 0.24 + 0.32 * (0.5 + 0.5 * sin(uTime * 0.5 + aPhase));
+      }
+    `;
+    const particleFragment = `
+      uniform vec3 uColor;
+      varying float vAlpha;
+      void main() {
+        vec2 p = gl_PointCoord - 0.5;
+        float d = length(p);
+        float core = exp(-d * d * 48.0);
+        float haze = exp(-d * d * 13.0);
+        float alpha = (core * 0.85 + haze * 0.25) * vAlpha;
+        gl_FragColor = vec4(uColor, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `;
+
+    /* === SCREEN PLACEHOLDER TEXTURES === */
+    const screenWidth = 1280;
+    const screenHeight = 720;
+    function roundedRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, radius);
+    }
+
+    function makeStoreScreen() {
+      const canvas = document.createElement("canvas");
+      canvas.width = screenWidth;
+      canvas.height = screenHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("No se pudo crear el canvas de la captura B2C.");
+      const bg = ctx.createLinearGradient(0, 0, screenWidth, screenHeight);
+      bg.addColorStop(0, "#0b1115");
+      bg.addColorStop(1, "#101c20");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, screenWidth, screenHeight);
+      ctx.fillStyle = "#0e181c";
+      ctx.fillRect(0, 0, screenWidth, 74);
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(54, 28, 22, 22);
+      ctx.fillStyle = "#e7f2ef";
+      ctx.font = "700 24px Arial";
+      ctx.fillText("TacnaLaptop", 88, 47);
+      ctx.fillStyle = "#829492";
+      ctx.font = "15px Arial";
+      ctx.fillText("Laptops    Componentes    Accesorios    Ofertas", 320, 45);
+      roundedRect(ctx, 1010, 19, 205, 38, 19);
+      ctx.fillStyle = "#172a29";
+      ctx.fill();
+      ctx.fillStyle = "#a8d7c6";
+      ctx.font = "14px Arial";
+      ctx.fillText("Buscar productos  ⌕", 1030, 43);
+      ctx.fillStyle = "#b9ccc8";
+      ctx.font = "15px Arial";
+      ctx.fillText("TECNOLOGÍA PARA LLEGAR MÁS LEJOS", 62, 132);
+      ctx.fillStyle = "rgba(162, 199, 186, .62)";
+      ctx.font = "11px Arial";
+      ctx.fillText("CAPTURA EN VIVO TACNALAPTOP (16:9)", 63, 414);
+      ctx.fillStyle = "#eff8f5";
+      ctx.font = "700 51px Arial";
+      ctx.fillText("Potencia para", 60, 202);
+      ctx.fillText("tu siguiente nivel.", 60, 260);
+      ctx.fillStyle = "#8fa4a0";
+      ctx.font = "19px Arial";
+      ctx.fillText("Encuentra laptops y hardware con stock actualizado.", 63, 303);
+      roundedRect(ctx, 62, 334, 185, 49, 8);
+      ctx.fillStyle = "#10b981";
+      ctx.fill();
+      ctx.fillStyle = "#04110b";
+      ctx.font = "700 16px Arial";
+      ctx.fillText("Explorar catálogo  →", 81, 365);
+      const productColors = ["#132c31", "#17242d", "#203038"];
+      for (let i = 0; i < 3; i += 1) {
+        const x = 63 + i * 390;
+        const y = 438;
+        roundedRect(ctx, x, y, 350, 226, 13);
+        ctx.fillStyle = "#111b20";
+        ctx.fill();
+        roundedRect(ctx, x + 17, y + 17, 316, 122, 9);
+        ctx.fillStyle = productColors[i];
+        ctx.fill();
+        ctx.strokeStyle = "rgba(16,185,129,.25)";
+        ctx.stroke();
+        ctx.fillStyle = ["#89dfbf", "#7bbfd0", "#b2c8e8"][i];
+        ctx.font = "14px Arial";
+        ctx.fillText(["NUEVO", "RENDIMIENTO", "STOCK DISPONIBLE"][i], x + 28, y + 40);
+        ctx.fillStyle = "#ecf4f2";
+        ctx.font = "700 19px Arial";
+        ctx.fillText(["Laptop Creator 15", "Laptop Pro 14", "Workstation Giga"][i], x + 23, y + 174);
+        ctx.fillStyle = "#10b981";
+        ctx.font = "700 21px Arial";
+        ctx.fillText(["S/ 4,299", "S/ 3,799", "S/ 6,490"][i], x + 23, y + 205);
+      }
+      return canvas;
+    }
+
+    function makeAdminScreen() {
+      const canvas = document.createElement("canvas");
+      canvas.width = screenWidth;
+      canvas.height = screenHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("No se pudo crear el canvas del panel CMS.");
+      ctx.fillStyle = "#0b1115";
+      ctx.fillRect(0, 0, screenWidth, screenHeight);
+      ctx.fillStyle = "#10191e";
+      ctx.fillRect(0, 0, 246, screenHeight);
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(27, 28, 22, 22);
+      ctx.fillStyle = "#e7f2ef";
+      ctx.font = "700 21px Arial";
+      ctx.fillText("TacnaLaptop", 61, 47);
+      ctx.fillStyle = "#718381";
+      ctx.font = "13px Arial";
+      ctx.fillText("ADMINISTRACIÓN", 27, 105);
+      ["Resumen", "Productos", "Inventario", "Pedidos", "Banners", "Reportes"].forEach((item, index) => {
+        const y = 148 + index * 50;
+        if (index === 0) {
+          roundedRect(ctx, 15, y - 25, 213, 38, 7);
+          ctx.fillStyle = "rgba(16,185,129,.15)";
+          ctx.fill();
+        }
+        ctx.fillStyle = index === 0 ? "#a5efd2" : "#91a3a1";
+        ctx.font = "15px Arial";
+        ctx.fillText(item, 38, y);
+      });
+      ctx.fillStyle = "#eff7f4";
+      ctx.font = "700 29px Arial";
+      ctx.fillText("Resumen de operaciones", 286, 75);
+      ctx.fillStyle = "#7f9290";
+      ctx.font = "14px Arial";
+      ctx.fillText("Panel de control  /  Hoy", 288, 103);
+      ctx.fillStyle = "rgba(162, 199, 186, .62)";
+      ctx.font = "11px Arial";
+      ctx.fillText("CAPTURA EN VIVO TACNALAPTOP (16:9)", 288, 125);
+      const stats = [["VENTAS CONFIRMADAS", "S/ 8,420", "+12.4%"], ["PEDIDOS ACTIVOS", "24", "+6 hoy"], ["PRODUCTOS", "1,286", "98.6% stock"]];
+      stats.forEach((stat, index) => {
+        const x = 286 + index * 302;
+        roundedRect(ctx, x, 139, 275, 116, 10);
+        ctx.fillStyle = "#121e23";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(143,170,170,.15)";
+        ctx.stroke();
+        ctx.fillStyle = "#819491";
+        ctx.font = "12px Arial";
+        ctx.fillText(stat[0], x + 18, 168);
+        ctx.fillStyle = "#eff7f4";
+        ctx.font = "700 26px Arial";
+        ctx.fillText(stat[1], x + 18, 207);
+        ctx.fillStyle = "#10b981";
+        ctx.font = "13px Arial";
+        ctx.fillText(stat[2], x + 174, 207);
+      });
+      roundedRect(ctx, 286, 278, 880, 355, 10);
+      ctx.fillStyle = "#101a1f";
+      ctx.fill();
+      ctx.fillStyle = "#dce8e5";
+      ctx.font = "700 17px Arial";
+      ctx.fillText("Ventas confirmadas", 308, 312);
+      ctx.fillStyle = "#738683";
+      ctx.font = "12px Arial";
+      ctx.fillText("Últimos 7 días", 308, 335);
+      ctx.strokeStyle = "rgba(143,170,170,.13)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i += 1) {
+        const y = 380 + i * 55;
+        ctx.beginPath();
+        ctx.moveTo(330, y);
+        ctx.lineTo(1128, y);
+        ctx.stroke();
+      }
+      const bars = [94, 155, 125, 210, 178, 257, 224, 292, 248, 315, 278, 330];
+      bars.forEach((height, index) => {
+        const x = 354 + index * 60;
+        const gradient = ctx.createLinearGradient(0, 610 - height, 0, 610);
+        gradient.addColorStop(0, "#10b981");
+        gradient.addColorStop(1, "rgba(16,185,129,.18)");
+        roundedRect(ctx, x, 610 - height, 28, height, 5);
+        ctx.fillStyle = gradient;
+        ctx.fill();
+      });
+      return canvas;
+    }
+
+    /* === VISOR 3D === */
+    const canvas = document.querySelector("#world-canvas");
+    const stage = document.querySelector("#hero-stage");
+    const isMobile = matchMedia("(max-width: 760px)").matches;
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: !isMobile,
+      powerPreference: "high-performance"
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#06090e");
+    scene.fog = new THREE.FogExp2("#06090e", 0.035);
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 90);
+    camera.position.set(0, 0.6, 9.6);
+    camera.lookAt(0, 0.15, 0);
+
+    const ambient = new THREE.HemisphereLight("#b6e9df", "#071014", 1.8);
+    scene.add(ambient);
+    const keyLight = new THREE.DirectionalLight("#e1fff4", 2.3);
+    keyLight.position.set(-4, 6, 8);
+    scene.add(keyLight);
+    const rimLight = new THREE.PointLight("#10b981", 34, 13, 1.8);
+    rimLight.position.set(4.5, 2.4, 1.5);
+    scene.add(rimLight);
+    const cyanLight = new THREE.PointLight("#06b6d4", 22, 14, 1.7);
+    cyanLight.position.set(-4.2, 1.1, -2.2);
+    scene.add(cyanLight);
+    const cursorLight = new THREE.PointLight("#8dffe1", 15, 8, 2);
+    scene.add(cursorLight);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+    const laptop = new THREE.Group();
+    laptop.position.y = -0.12;
+    laptop.rotation.set(-0.07, -0.27, 0.015);
+    worldGroup.add(laptop);
+
+    const darkMetal = new THREE.MeshStandardMaterial({ color: "#111b20", metalness: 0.82, roughness: 0.25 });
+    const edgeMetal = new THREE.MeshStandardMaterial({ color: "#35474c", metalness: 0.9, roughness: 0.2 });
+    const keyboardMaterial = new THREE.MeshStandardMaterial({ color: "#182328", metalness: 0.58, roughness: 0.36 });
+    const greenMaterial = new THREE.MeshStandardMaterial({ color: "#10b981", metalness: 0.25, roughness: 0.3, emissive: "#063a2a", emissiveIntensity: 0.6 });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(4.82, 0.16, 2.92), darkMetal);
+    base.position.set(0, -0.93, 0.05);
+    laptop.add(base);
+    const baseLip = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.035, 2.8), edgeMetal);
+    baseLip.position.set(0, -0.84, 0.05);
+    laptop.add(baseLip);
+
+    const keyboard = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.205, 0.025, 0.15),
+      keyboardMaterial,
+      60
+    );
+    const keyTransform = new THREE.Object3D();
+    let keyIndex = 0;
+    for (let row = 0; row < 4; row += 1) {
+      for (let column = 0; column < 15; column += 1) {
+        keyTransform.position.set(-1.78 + column * 0.255, -0.825, -0.57 + row * 0.23);
+        keyTransform.updateMatrix();
+        keyboard.setMatrixAt(keyIndex, keyTransform.matrix);
+        keyIndex += 1;
+      }
+    }
+    keyboard.instanceMatrix.needsUpdate = true;
+    laptop.add(keyboard);
+
+    const trackpad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.009, 0.56),
+      new THREE.MeshStandardMaterial({ color: "#0a1216", metalness: 0.3, roughness: 0.46 })
+    );
+    trackpad.position.set(0, -0.823, 0.99);
+    laptop.add(trackpad);
+
+    const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(4.72, 2.94, 0.16), darkMetal);
+    screenFrame.position.set(0, 0.73, -1.32);
+    laptop.add(screenFrame);
+    const screenBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(4.58, 2.81, 0.025),
+      new THREE.MeshStandardMaterial({ color: "#020608", metalness: 0.45, roughness: 0.29 })
+    );
+    screenBezel.position.set(0, 0.73, -1.225);
+    laptop.add(screenBezel);
+
+    const storeCanvas = makeStoreScreen();
+    const adminCanvas = makeAdminScreen();
+    const storeTexture = new THREE.CanvasTexture(storeCanvas);
+    const adminTexture = new THREE.CanvasTexture(adminCanvas);
+    for (const texture of [storeTexture, adminTexture]) {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+      texture.generateMipmaps = true;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+    }
+    const screenUniforms = {
+      uFrom: { value: storeTexture },
+      uTo: { value: adminTexture },
+      uPointer: { value: new THREE.Vector2(0.5, 0.5) },
+      uMix: { value: 0 },
+      uTime: { value: 0 }
+    };
+    const screenMaterial = new THREE.ShaderMaterial({
+      uniforms: screenUniforms,
+      vertexShader: screenVertex,
+      fragmentShader: screenFragment,
+      toneMapped: true
+    });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(4.36, 2.45), screenMaterial);
+    screen.position.set(0, 0.73, -1.206);
+    laptop.add(screen);
+    const webcam = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), greenMaterial);
+    webcam.position.set(0, 2.15, -1.202);
+    laptop.add(webcam);
+
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 3.9, 16), edgeMetal);
+    hinge.rotation.z = Math.PI / 2;
+    hinge.position.set(0, -0.75, -1.11);
+    laptop.add(hinge);
+
+    const screenGlowGeometry = new THREE.PlaneGeometry(4.65, 2.88);
+    const screenGlowMaterial = new THREE.MeshBasicMaterial({
+      color: "#10b981",
+      transparent: true,
+      opacity: 0.055,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const screenGlow = new THREE.Mesh(screenGlowGeometry, screenGlowMaterial);
+    screenGlow.position.set(0, 0.73, -1.11);
+    laptop.add(screenGlow);
+
+    const floorUniforms = { uTime: { value: 0 }, uFogColor: { value: new THREE.Color("#06090e") } };
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.ShaderMaterial({
+        uniforms: floorUniforms,
+        vertexShader: floorVertex,
+        fragmentShader: floorFragment,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, -2.55, -5);
+    scene.add(floor);
+
+    const barMaterials = [];
+    for (let index = 0; index < 3; index += 1) {
+      const color = index === 1 ? new THREE.Color("#06b6d4") : new THREE.Color("#10b981");
+      const material = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uColor: { value: color } },
+        vertexShader: barVertex,
+        fragmentShader: barFragment,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 5.2), material);
+      bar.position.set(-5.4 + index * 5.4, 1.2, -4.4 - (index % 2) * 1.2);
+      scene.add(bar);
+      barMaterials.push(material);
+    }
+
+    const particleCount = isMobile ? 100 : 190;
+    const particlePositions = new Float32Array(particleCount * 3);
+    const particleSizes = new Float32Array(particleCount);
+    const particlePhases = new Float32Array(particleCount);
+    for (let index = 0; index < particleCount; index += 1) {
+      particlePositions[index * 3] = (Math.random() - 0.5) * 17;
+      particlePositions[index * 3 + 1] = (Math.random() - 0.5) * 8;
+      particlePositions[index * 3 + 2] = -1 - Math.random() * 11;
+      particleSizes[index] = 1.4 + Math.random() * 3.4;
+      particlePhases[index] = Math.random() * Math.PI * 2;
+    }
+    const particleGeometry = new THREE.BufferGeometry();
+    particleGeometry.setAttribute("position", new THREE.BufferAttribute(particlePositions, 3));
+    particleGeometry.setAttribute("aSize", new THREE.BufferAttribute(particleSizes, 1));
+    particleGeometry.setAttribute("aPhase", new THREE.BufferAttribute(particlePhases, 1));
+    const particleMaterial = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color("#91ffdc") } },
+      vertexShader: particleVertex,
+      fragmentShader: particleFragment,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const particles = new THREE.Points(particleGeometry, particleMaterial);
+    scene.add(particles);
+
+    const pointerNdc = new THREE.Vector2(0, 0);
+    const pointerUv = new THREE.Vector2(0.5, 0.5);
+    const raycaster = new THREE.Raycaster();
+    const drag = { active: false, pointerId: -1, lastX: 0, startRotation: 0 };
+    const tiltTarget = new THREE.Vector2(0, 0);
+    const targetRotation = { y: -0.27, x: -0.07 };
+    let currentView = "store";
+    let transitionStartedAt = 0;
+    let transitionFrom = 0;
+    let transitionTo = 0;
+    let isHeroVisible = true;
+    let isDisposed = false;
+    let elapsed = 0;
+    let previousFrame = 0;
+    let animationFrame = 0;
+
+    function resize() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      renderer.setSize(width, height, false);
+      camera.aspect = width / Math.max(height, 1);
+      camera.fov = width < 600 ? 43 : 36;
+      camera.position.z = width < 600 ? 11.6 : 9.6;
+      camera.updateProjectionMatrix();
+    }
+    resize();
+
+    function setPointer(event) {
+      const bounds = stage.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) / Math.max(bounds.width, 1);
+      const y = (event.clientY - bounds.top) / Math.max(bounds.height, 1);
+      pointerUv.set(THREE.MathUtils.clamp(x, 0, 1), 1 - THREE.MathUtils.clamp(y, 0, 1));
+      pointerNdc.set(pointerUv.x * 2 - 1, pointerUv.y * 2 - 1);
+      screenUniforms.uPointer.value.lerp(pointerUv, 0.2);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const point = raycaster.ray.at(5, new THREE.Vector3());
+      cursorLight.position.lerp(point, 0.18);
+      tiltTarget.set((x - 0.5) * 0.14, (y - 0.5) * 0.1);
+    }
+
+    function onPointerDown(event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      drag.active = true;
+      drag.pointerId = event.pointerId;
+      drag.lastX = event.clientX;
+      drag.startRotation = targetRotation.y;
+      stage.setPointerCapture(event.pointerId);
+    }
+    function onPointerMove(event) {
+      setPointer(event);
+      if (!drag.active || drag.pointerId !== event.pointerId) return;
+      targetRotation.y += (event.clientX - drag.lastX) * 0.008;
+      drag.lastX = event.clientX;
+    }
+    function onPointerUp(event) {
+      if (drag.pointerId !== event.pointerId) return;
+      drag.active = false;
+      drag.pointerId = -1;
+    }
+    stage.addEventListener("pointerdown", onPointerDown);
+    stage.addEventListener("pointermove", onPointerMove);
+    stage.addEventListener("pointerup", onPointerUp);
+    stage.addEventListener("pointercancel", onPointerUp);
+
+    function selectView(view) {
+      if (view === currentView) return;
+      currentView = view;
+      transitionFrom = view === "admin" ? 0 : 1;
+      transitionTo = view === "admin" ? 1 : 0;
+      transitionStartedAt = performance.now();
+      document.querySelectorAll(".view-button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.view === view));
+      });
+    }
+    const viewButtons = document.querySelectorAll(".view-button");
+    const onViewClick = (event) => selectView(event.currentTarget.dataset.view);
+    viewButtons.forEach((button) => button.addEventListener("click", onViewClick));
+
+    function animate(time) {
+      if (isDisposed) return;
+      animationFrame = requestAnimationFrame(animate);
+      if (document.hidden) return;
+      const dt = previousFrame === 0 ? 0 : Math.min((time - previousFrame) / 1000, 0.05);
+      previousFrame = time;
+      elapsed += dt;
+      const idle = reduceMotion ? 0 : Math.sin(elapsed * 0.62) * 0.025;
+      if (!drag.active) laptop.rotation.y += (targetRotation.y + idle - laptop.rotation.y) * 0.055;
+      laptop.rotation.x += (targetRotation.x + tiltTarget.y - laptop.rotation.x) * 0.055;
+      laptop.rotation.z += (tiltTarget.x * -0.36 - laptop.rotation.z) * 0.05;
+      laptop.position.y = -0.12 + (reduceMotion ? 0 : Math.sin(elapsed * 0.8) * 0.035);
+      rimLight.intensity = 30 + Math.sin(elapsed * 0.8) * 4;
+      floorUniforms.uTime.value = elapsed;
+      screenUniforms.uTime.value = elapsed;
+      particleMaterial.uniforms.uTime.value = elapsed;
+      for (const material of barMaterials) material.uniforms.uTime.value = elapsed;
+      if (transitionStartedAt !== 0) {
+        const progress = Math.min((time - transitionStartedAt) / 850, 1);
+        const eased = progress * progress * (3 - 2 * progress);
+        screenUniforms.uMix.value = THREE.MathUtils.lerp(transitionFrom, transitionTo, eased);
+        if (progress === 1) transitionStartedAt = 0;
+      }
+      const heroBounds = stage.getBoundingClientRect();
+      const heroCenter = heroBounds.top + heroBounds.height * 0.5;
+      const offset = (window.innerHeight * 0.5 - heroCenter) / Math.max(window.innerHeight, 1);
+      worldGroup.visible = isHeroVisible;
+      worldGroup.position.y = THREE.MathUtils.clamp(offset * 1.7, -1.5, 1.5);
+      renderer.render(scene, camera);
+    }
+    animationFrame = requestAnimationFrame(animate);
+
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(document.documentElement);
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      isHeroVisible = entry.isIntersecting;
+    }, { threshold: 0.05 });
+    visibilityObserver.observe(stage);
+    const onResize = () => resize();
+    window.addEventListener("resize", onResize, { passive: true });
+
+    /* === CARDS GLOW === */
+    const glowCards = document.querySelectorAll(".metric-card");
+    function onCardMove(event) {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      event.currentTarget.style.setProperty("--mx", `${event.clientX - bounds.left}px`);
+      event.currentTarget.style.setProperty("--my", `${event.clientY - bounds.top}px`);
+    }
+    glowCards.forEach((card) => card.addEventListener("pointermove", onCardMove));
+
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.14 });
+    document.querySelectorAll(".reveal").forEach((element) => revealObserver.observe(element));
+
+    const ambientType = document.querySelector(".ambient-type");
+    let pointerFrame = 0;
+    function onWindowPointerMove(event) {
+      if (pointerFrame) return;
+      pointerFrame = requestAnimationFrame(() => {
+        pointerFrame = 0;
+        const x = (event.clientX / window.innerWidth - 0.5) * 16;
+        const y = (event.clientY / window.innerHeight - 0.5) * 12;
+        ambientType.style.setProperty("--parallax-x", `${x}px`);
+        ambientType.style.setProperty("--parallax-y", `${y}px`);
+      });
+    }
+    window.addEventListener("pointermove", onWindowPointerMove, { passive: true });
+
+    function dispose() {
+      if (isDisposed) return;
+      isDisposed = true;
+      cancelAnimationFrame(animationFrame);
+      if (pointerFrame) cancelAnimationFrame(pointerFrame);
+      stage.removeEventListener("pointerdown", onPointerDown);
+      stage.removeEventListener("pointermove", onPointerMove);
+      stage.removeEventListener("pointerup", onPointerUp);
+      stage.removeEventListener("pointercancel", onPointerUp);
+      viewButtons.forEach((button) => button.removeEventListener("click", onViewClick));
+      glowCards.forEach((card) => card.removeEventListener("pointermove", onCardMove));
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onWindowPointerMove);
+      resizeObserver.disconnect();
+      visibilityObserver.disconnect();
+      revealObserver.disconnect();
+      scene.traverse((object) => {
+        if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
+          object.geometry.dispose();
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach((material) => material.dispose());
+        }
+      });
+      storeTexture.dispose();
+      adminTexture.dispose();
+      renderer.dispose();
+    }
+    window.addEventListener("pagehide", dispose, { once: true });
+  </script>
+</body>
+</html>
